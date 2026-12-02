@@ -395,6 +395,9 @@ public partial class MainWindow : Window
         OpenImageFiles(files);
     }
 
+    /// <summary>Entry point for image files handed over by another program (command line, "Open with", a second launch).</summary>
+    public void OpenImageFilesFromOutside(string[] fileNames) => OpenImageFiles(fileNames);
+
     /// <summary>Opens image files as a new job (or reopens/updates an existing one if the same image was opened
     /// before) — shared by the Open Image(s) button and drag-and-drop, so both get the same duplicate detection
     /// and "this image changed" handling.</summary>
@@ -1149,7 +1152,7 @@ public partial class MainWindow : Window
                     AddMenuItem(menu, "Move Selected", () => ViewModel.IsMoveMode = true);
                     menu.Items.Add(new Separator());
                 }
-                AddMenuItem(menu, "New Polygon", () => ViewModel.NewPolygonCommand.Execute(null));
+                AddMenuItem(menu, "New Polyline", () => ViewModel.NewPolygonCommand.Execute(null));
                 AddMenuItem(menu, "New Rectangle", () => ViewModel.NewRectangleCommand.Execute(null));
                 AddMenuItem(menu, "New Ellipse", () => ViewModel.NewEllipseCommand.Execute(null));
                 AddMenuItem(menu, "New Circle (Centre and Radius)", () => ViewModel.NewCircleCenterCommand.Execute(null));
@@ -1198,6 +1201,15 @@ public partial class MainWindow : Window
         ViewModel.EnsureSelectedForContextMenu(polygon);
 
         var menu = new ContextMenu();
+
+        // Freeze / Hide (or Unfreeze / Unhide) come FIRST: they are what this menu is mostly used for. Only a polygon/rectangle can take them: a circle's
+        // control points are not its bounding box, so every other kind skips this block.
+        if (polygon.Kind == ShapeKind.Polygon)
+        {
+            AddPurposeItems(menu, polygon);
+            menu.Items.Add(new Separator());
+        }
+
         AddMenuItem(menu, "Move", () => ViewModel.IsMoveMode = true); // the Move command: then drag this (or anything) by its edge
         if (polygon.Purpose == PolygonPurpose.None) // Freeze/Hide bands can't be mirrored (see MainViewModel.MirrorSelection)
         {
@@ -1224,14 +1236,13 @@ public partial class MainWindow : Window
             menu.Items.Add(new Separator());
         }
 
-        // Freeze/Hide read a shape's extent from its vertices — true only for a polygon/rectangle (a circle's
-        // control points are not its bounding box), so every other kind is just Delete.
-        if (polygon.Kind != ShapeKind.Polygon)
-        {
-            AddMenuItem(menu, polygon.IsText ? "Delete Text" : "Delete", () => ViewModel.DeleteSelectedPolygonsCommand.Execute(null));
-            return menu;
-        }
+        AddMenuItem(menu, polygon.IsText ? "Delete Text" : polygon.Kind == ShapeKind.Polygon ? "Delete Polygon" : "Delete", () => ViewModel.DeleteSelectedPolygonsCommand.Execute(null));
+        return menu;
+    }
 
+    /// <summary>Freeze Row / Freeze Column / Hide Row / Hide Column for an unassigned polygon, or just the matching "Unfreeze" / "Unhide" when it already has a purpose.</summary>
+    private void AddPurposeItems(ContextMenu menu, PolygonViewModel polygon)
+    {
         // If a purpose is already assigned, only offer to clear it (worded to match what it
         // currently is) — re-offering the full set of "assign a NEW purpose" options on a polygon
         // that's already doing one of these jobs is unnecessary clutter, not a real choice anyone
@@ -1265,10 +1276,6 @@ public partial class MainWindow : Window
             AddMenuItem(menu, "Hide Row", () => ViewModel.SetPurposeForSelection(PolygonPurpose.HideRow));
             AddMenuItem(menu, "Hide Column", () => ViewModel.SetPurposeForSelection(PolygonPurpose.HideColumn));
         }
-
-        menu.Items.Add(new Separator());
-        AddMenuItem(menu, "Delete Polygon", () => ViewModel.DeleteSelectedPolygonsCommand.Execute(null));
-        return menu;
     }
 
     /// <summary>

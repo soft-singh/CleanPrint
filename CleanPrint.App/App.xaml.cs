@@ -45,9 +45,18 @@ public partial class App : Application
             // it over the pipe, then exit immediately without ever showing a window — this covers
             // the case where AppNotifier decided (incorrectly, e.g. due to a race) that no
             // instance was running and launched a second one anyway.
-            var jobFolder = e.Args.FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(jobFolder))
-                await AppLaunch.TryNotifyRunningInstanceAsync(jobFolder);
+            // A job folder (from the Watcher) or one or more image files (opened from another program / "Open with"). The running
+            // instance may still be starting up and not listening yet, so try for a few seconds before giving up.
+            var forwarded = e.Args.Where(a => !string.IsNullOrWhiteSpace(a)).ToArray();
+            if (forwarded.Length > 0)
+            {
+                string line = AppLaunch.JoinPaths(forwarded);
+                for (int attempt = 0; attempt < 15; attempt++)
+                {
+                    if (await AppLaunch.TryNotifyRunningInstanceAsync(line)) break;
+                    await Task.Delay(300);
+                }
+            }
 
             Shutdown();
             return;
@@ -107,9 +116,9 @@ public partial class App : Application
 
         // If the Watcher launched us fresh (no running instance to notify), the job folder
         // arrives as our own command-line argument instead of over the pipe.
-        var initialJobFolder = e.Args.FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(initialJobFolder))
-            LoadJobAndActivate(initialJobFolder);
+        var initialArgs = e.Args.Where(a => !string.IsNullOrWhiteSpace(a)).ToArray();
+        if (initialArgs.Length > 0)
+            LoadJobAndActivate(AppLaunch.JoinPaths(initialArgs));
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -125,6 +134,18 @@ public partial class App : Application
 
     private void LoadJobAndActivate(string jobFolder)
     {
+        // Image files handed over by another program (command line / "Open with" / the pipe) are opened like Open Image(s); a folder is a job.
+        var requested = AppLaunch.SplitPaths(jobFolder);
+        var imageFiles = requested.Where(p => !Directory.Exists(p) && File.Exists(p)).ToArray();
+        if (imageFiles.Length > 0)
+        {
+            _logger?.LogInformation("Opening {Count} image file(s) passed from outside.", imageFiles.Length);
+            _mainWindow?.OpenImageFilesFromOutside(imageFiles);
+            _mainWindow?.BringToFront();
+            return;
+        }
+        jobFolder = requested.FirstOrDefault(Directory.Exists) ?? jobFolder;
+
         // In private mode a job the Watcher has just captured is taken out of the job cache before it is shown — it must not stay there.
         if (_mainWindow?.ViewModel.IsPrivateMode == true && IsInJobCache(jobFolder))
         {

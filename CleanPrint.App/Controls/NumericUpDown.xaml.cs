@@ -41,6 +41,16 @@ public partial class NumericUpDown : UserControl
     public static readonly DependencyProperty DecimalPlacesProperty = DependencyProperty.Register(
         nameof(DecimalPlaces), typeof(int), typeof(NumericUpDown), new PropertyMetadata(0, OnValueChanged));
 
+    /// <summary>The theme's control corner radius (resource "RadiusControl"), followed live, so the box and its buttons round like every other control.</summary>
+    public static readonly DependencyProperty ControlRadiusProperty = DependencyProperty.Register(
+        nameof(ControlRadius), typeof(CornerRadius), typeof(NumericUpDown), new PropertyMetadata(new CornerRadius(0)));
+
+    public CornerRadius ControlRadius
+    {
+        get => (CornerRadius)GetValue(ControlRadiusProperty);
+        set => SetValue(ControlRadiusProperty, value);
+    }
+
     public double Value
     {
         get => (double)GetValue(ValueProperty);
@@ -84,6 +94,7 @@ public partial class NumericUpDown : UserControl
 
     public NumericUpDown()
     {
+        SetResourceReference(ControlRadiusProperty, "RadiusControl");
         InitializeComponent();
         Loaded += (_, _) => RefreshDisplayedText();
     }

@@ -1,29 +1,57 @@
 <UserControl x:Class="CleanPrint.App.Controls.NumericUpDown"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:CleanPrint.App.Converters"
              SnapsToDevicePixels="True">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="16"/>
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <UserControl.Resources>
+        <conv:RadiusPartConverter x:Key="RadiusPart"/>
+            <Style x:Key="FrameStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource ThemeInputBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ThemeInputBorderBrush}"/>
+                <Style.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ThemeFocusBackgroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource ThemeFocusBorderBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Background" Value="{DynamicResource ThemeDisabledBrush}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+    </UserControl.Resources>
 
-        <TextBox x:Name="PART_TextBox" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Style="{StaticResource NumberTextBoxStyle}"
-                 VerticalContentAlignment="Center"
-                 TextAlignment="Left"
-                 Padding="4,0,2,0"
-                 PreviewTextInput="PART_TextBox_PreviewTextInput"
-                 TextChanged="PART_TextBox_TextChanged"
-                 LostFocus="PART_TextBox_LostFocus"
-                 KeyDown="PART_TextBox_KeyDown"/>
+    <!-- One rounded box: the number on the left, the up / down buttons on the right inside the same border, like a button group. -->
+    <Border x:Name="Frame" Style="{StaticResource FrameStyle}" BorderThickness="1" SnapsToDevicePixels="True"
+            CornerRadius="{Binding ControlRadius, RelativeSource={RelativeSource AncestorType=UserControl}}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
-        <RepeatButton Grid.Column="1" Grid.Row="0" Content="▲" Style="{StaticResource SpinButtonStyle}"
-                      Focusable="False" Click="UpButton_Click"/>
-        <RepeatButton Grid.Column="1" Grid.Row="1" Content="▼" Style="{StaticResource SpinButtonStyle}"
-                      Focusable="False" Click="DownButton_Click"/>
-    </Grid>
+            <TextBox x:Name="PART_TextBox" Grid.Column="0" Style="{StaticResource NumberTextBoxStyle}"
+                     VerticalContentAlignment="Center"
+                     TextAlignment="Left"
+                     Padding="4,0,2,0"
+                     PreviewTextInput="PART_TextBox_PreviewTextInput"
+                     TextChanged="PART_TextBox_TextChanged"
+                     LostFocus="PART_TextBox_LostFocus"
+                     KeyDown="PART_TextBox_KeyDown"/>
+
+            <Border Grid.Column="1" Width="17" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource ThemeInputBorderBrush}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="1"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <RepeatButton Grid.Row="0" Content="&#9650;" Style="{StaticResource SpinButtonStyle}" Focusable="False" Click="UpButton_Click"
+                                  Tag="{Binding ControlRadius, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource RadiusPart}, ConverterParameter=TopRight}"/>
+                    <Border Grid.Row="1" Background="{DynamicResource ThemeInputBorderBrush}"/>
+                    <RepeatButton Grid.Row="2" Content="&#9660;" Style="{StaticResource SpinButtonStyle}" Focusable="False" Click="DownButton_Click"
+                                  Tag="{Binding ControlRadius, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource RadiusPart}, ConverterParameter=BottomRight}"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
 </UserControl>

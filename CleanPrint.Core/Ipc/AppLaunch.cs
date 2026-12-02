@@ -16,6 +16,11 @@ public static class AppLaunch
     public const string PipeName = "CleanPrintApp.IPC";
 
     /// <summary>Attempts to notify a running App instance. Returns true if one was listening.</summary>
+    /// <summary>Joins several paths into the single line sent over the pipe ('|' can never occur in a Windows path).</summary>
+    public static string JoinPaths(IEnumerable<string> paths) => string.Join("|", paths);
+
+    public static string[] SplitPaths(string line) => line.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public static async Task<bool> TryNotifyRunningInstanceAsync(string jobFolder, int timeoutMs = 400)
     {
         try

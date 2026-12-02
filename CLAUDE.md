@@ -278,3 +278,10 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - `Scripts/DeleteObsoleteFiles.ps1/.cmd` holds the list `$Obsolete` of source files removed from the project. When a version deletes a file, ADD it to that list (unzipping over an old tree never deletes).
 - The zip has ONE top-level folder `CleanPrint/` holding everything: `cd /home/claude && zip -rq out.zip CleanPrint -x "CleanPrint/.git/*" "*/bin/*" "*/obj/*"`.
 - `.cmd` files are meant to be DOUBLE-CLICKED: Add/Remove self-elevate (UAC) from the .cmd, all .cmd files `pause` at the end so the window stays open. Keep CRLF.
+
+## ver_0.23.0
+- Toolbar/menu say "Polyline" (the freehand open/closed tool; resource key stays `IconPolygon`, geometry redrawn as a line with square vertex handles).
+- `Controls/NumericUpDown`: one rounded frame (`ControlRadius` DP follows resource `RadiusControl` via SetResourceReference) holding a borderless text box and the spin buttons; corners of the buttons come from `Converters/RadiusPartConverter` (Tag). Frame colours: `FrameStyle` in the control's resources.
+- Right-click menu on a polygon: Freeze/Hide (or Unfreeze/Unhide) first (`AddPurposeItems`).
+- Menus and combo drop-downs: highlighted row uses `ThemeMenuHighlightBrush` / `ThemeMenuHighlightTextBrush` (ThemeManager), lighter than the list selection.
+- Opening image files from outside: `CleanPrint.App.exe <file> [file...]` (also "Open with"): first instance opens them like Open Image(s) (`MainWindow.OpenImageFilesFromOutside`); a later launch forwards the paths over the pipe (joined with `|`, `AppLaunch.JoinPaths`), retried ~4.5 s while the first instance starts, then exits; the window is brought to the front. A folder argument is still a job (Watcher).

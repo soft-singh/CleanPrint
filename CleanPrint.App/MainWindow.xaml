@@ -293,7 +293,7 @@
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
             <Button Style="{StaticResource ToolButton}" Command="{Binding NewPolygonCommand}"
-                    ToolTip="Polygon: click to place points, one at a time.">
+                    ToolTip="Polyline: click to place points, one at a time (right-click to finish or close it).">
                 <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPolygon}"/>
             </Button>
             <Button Style="{StaticResource ToolButton}" Command="{Binding NewRectangleCommand}"

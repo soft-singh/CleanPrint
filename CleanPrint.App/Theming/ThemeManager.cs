@@ -67,6 +67,10 @@ public static class ThemeManager
         Set("ThemeInputBackgroundBrush", input);
         Set("ThemeInputBorderBrush", dark ? Mix(border, white, 0.10) : modern ? Mix(border, black, 0.32) : P("#7A7A7A"));
         Set("ThemePopupBrush", dark ? Mix(page, white, 0.04) : input);
+        // The row under the pointer in a menu / drop-down: a soft tint of the accent on the popup surface (lighter than the list selection), with the text that reads best on it.
+        Rgb menuHighlight = Mix(dark ? Mix(page, white, 0.04) : input, accent, dark ? 0.50 : 0.22);
+        Set("ThemeMenuHighlightBrush", menuHighlight);
+        Set("ThemeMenuHighlightTextBrush", ColourMath.BestTextOn(menuHighlight));
 
         // ---- buttons
         Rgb buttonBackground = dark ? Mix(page, white, 0.09) : modern ? white : P("#E1E1E1");
