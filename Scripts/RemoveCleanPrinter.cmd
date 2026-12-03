@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to run. Asks for Administrator rights (UAC) and keeps the window open.
+rem Double-click to run. Asks for Administrator rights (UAC). The .ps1 waits for a key at the end, so there is no pause here.
 cd /d "%~dp0"
 net session >nul 2>&1
 if not "%errorlevel%"=="0" (
@@ -9,6 +9,4 @@ if not "%errorlevel%"=="0" (
 )
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0RemoveCleanPrinter.ps1" %*
 set RC=%errorlevel%
-echo.
-pause
 exit /b %RC%

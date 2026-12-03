@@ -285,3 +285,7 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Right-click menu on a polygon: Freeze/Hide (or Unfreeze/Unhide) first (`AddPurposeItems`).
 - Menus and combo drop-downs: highlighted row uses `ThemeMenuHighlightBrush` / `ThemeMenuHighlightTextBrush` (ThemeManager), lighter than the list selection.
 - Opening image files from outside: `CleanPrint.App.exe <file> [file...]` (also "Open with"): first instance opens them like Open Image(s) (`MainWindow.OpenImageFilesFromOutside`); a later launch forwards the paths over the pipe (joined with `|`, `AppLaunch.JoinPaths`), retried ~4.5 s while the first instance starts, then exits; the window is brought to the front. A folder argument is still a job (Watcher).
+
+## ver_0.23.1
+- Script .cmd wrappers no longer pause (Publish/Add/Remove .ps1 already wait for a key); only DeleteObsoleteFiles.cmd pauses.
+- External image open: the main window is brought to front BEFORE OpenImageFiles can show its "job already exists" prompt; the second launch calls AllowSetForegroundWindow(-1) so the running instance may take the foreground.

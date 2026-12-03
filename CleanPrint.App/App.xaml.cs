@@ -33,6 +33,9 @@ public partial class App : Application
     private MainWindow? _mainWindow;
     private ILogger<App>? _logger;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -50,6 +53,8 @@ public partial class App : Application
             var forwarded = e.Args.Where(a => !string.IsNullOrWhiteSpace(a)).ToArray();
             if (forwarded.Length > 0)
             {
+                // This process was just started by the user (Explorer / another program), so it may let the running instance take the foreground.
+                AllowSetForegroundWindow(-1);
                 string line = AppLaunch.JoinPaths(forwarded);
                 for (int attempt = 0; attempt < 15; attempt++)
                 {
@@ -140,6 +145,8 @@ public partial class App : Application
         if (imageFiles.Length > 0)
         {
             _logger?.LogInformation("Opening {Count} image file(s) passed from outside.", imageFiles.Length);
+            // Show the window FIRST: a question ("a job for this image already exists") would otherwise open behind a minimised window, out of sight.
+            _mainWindow?.BringToFront();
             _mainWindow?.OpenImageFilesFromOutside(imageFiles);
             _mainWindow?.BringToFront();
             return;
