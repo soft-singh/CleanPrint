@@ -4265,7 +4265,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>Shows a message in the title bar. The StatusText setter is private on purpose (the view model decides what the title says); code outside it, such as App, uses this.</summary>
     public void ShowStatus(string message) => StatusText = message;
 
-    private string _statusText = "Waiting for a print job. Print to \"Clean Print\" from any app.";
+    private string _statusText = "";
     public string StatusText
     {
         get => _statusText;

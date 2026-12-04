@@ -289,3 +289,6 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 ## ver_0.23.1
 - Script .cmd wrappers no longer pause (Publish/Add/Remove .ps1 already wait for a key); only DeleteObsoleteFiles.cmd pauses.
 - External image open: the main window is brought to front BEFORE OpenImageFiles can show its "job already exists" prompt; the second launch calls AllowSetForegroundWindow(-1) so the running instance may take the foreground.
+
+## ver_0.23.2
+- Title bar no longer says "Waiting for a print job..." at start (initial StatusText is empty; the title shows just "Clean Print").
