@@ -307,3 +307,8 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 ## ver_0.23.4
 - Private mode: switching it off removes the purple strip and PRIVATE tag at once, also when a private job is on screen (`ShowPrivateBanner => _isPrivateMode`; that job is still deleted when you leave it).
 - `Scripts/PullAndPublish.ps1/.cmd`: `git pull --ff-only` the current branch, run Publish.ps1 `-NoWait`, then tag `ver_<Version>` and push the tag if GitHub doesn't have it. Publish.ps1 gained `-NoWait`.
+
+## ver_0.23.5
+- Light themes a little more colourful: header/tab, toolbars, window, borders and preview background go through `ColourMath.Saturate(c, ThemeCatalog.TintSaturation = 1.8)` in `ThemeCatalog.Light`
+  (chroma x1.8 about the colour's own grey; lightness unchanged; the listed hex values are the CMS originals). Icons take more of the accent (`IconAccentShare` 0.35 -> 0.50).
+  Classic, Dark and Darker are neutral greys by design and unchanged.

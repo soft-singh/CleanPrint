@@ -69,13 +69,25 @@ public static class ThemeCatalog
     /// <summary>
     /// A light theme. The SELECTION colour (the highlighted row of a list, drop-down or menu) is worked out from the accent — 40% of the way from the accent to white — rather than being a pale
     /// hand-picked tint: that is clearly visible as a highlight yet the dark text on it still reads (checked for every theme).
+    /// The tinted surfaces (header/tab, toolbars, window, borders, preview background) are made a little more colourful than the CMS values they were taken from
+    /// (<see cref="TintSaturation"/>, ver_0.23.5: they looked washed out); their lightness is unchanged.
     /// </summary>
-    private static ThemeSettings Light(string accent, string header, string chrome, string window, string border, string canvas) => new()
+    private static ThemeSettings Light(string accent, string header, string chrome, string window, string border, string canvas)
     {
-        ControlRadius = 5, CardRadius = 8, TabRadius = 5,
-        Accent = accent, Selection = ColourMath.Mix(Rgb.Parse(accent, Rgb.Black), Rgb.White, 0.40).ToHex(), Header = header, Tab = header, Chrome = chrome, Window = window, Page = "#FFFFFF",
-        Border = border, Canvas = canvas, Input = "#FFFFFF", Text = "#1F2A3A",
-    };
+        string T(string hex) => ColourMath.Saturate(Rgb.Parse(hex, Rgb.White), TintSaturation).ToHex();
+        return new()
+        {
+            ControlRadius = 5, CardRadius = 8, TabRadius = 5,
+            Accent = accent, Selection = ColourMath.Mix(Rgb.Parse(accent, Rgb.Black), Rgb.White, 0.40).ToHex(), Header = T(header), Tab = T(header), Chrome = T(chrome), Window = T(window), Page = "#FFFFFF",
+            Border = T(border), Canvas = T(canvas), Input = "#FFFFFF", Text = "#1F2A3A",
+        };
+    }
+
+    /// <summary>How much more colourful the light themes' tinted surfaces are than their listed values (1 = as listed).</summary>
+    public const double TintSaturation = 1.8;
+
+    /// <summary>How much of the accent goes into a light theme's toolbar icons (the rest is a medium-dark grey). Was 0.35 before ver_0.23.5.</summary>
+    public const double IconAccentShare = 0.50;
 
     public static IReadOnlyList<ThemeInfo> All { get; } = new List<ThemeInfo>
     {
@@ -116,7 +128,7 @@ public static class ThemeCatalog
         Rgb Parse(string hex) => Rgb.Parse(hex, Rgb.Black);
         Rgb accent = Parse(theme.Accent);
         Rgb baseColour = !string.IsNullOrWhiteSpace(theme.Icon) ? Parse(theme.Icon)
-            : theme.IsDark ? Parse("#C8C8C8") : ColourMath.Mix(Parse("#595959"), accent, 0.35);
+            : theme.IsDark ? Parse("#C8C8C8") : ColourMath.Mix(Parse("#595959"), accent, IconAccentShare);
 
         double v = Math.Clamp(lightness, -100, 100) / 100.0;
         Rgb shifted = v >= 0 ? ColourMath.Mix(baseColour, Rgb.White, v * 0.70) : ColourMath.Mix(baseColour, Rgb.Black, -v * 0.70);

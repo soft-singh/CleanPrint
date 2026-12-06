@@ -62,6 +62,17 @@ public static class ColourMath
     /// </summary>
     public static Rgb LabelOn(Rgb accent) => Luminance(accent) > 0.55 ? Rgb.Black : Rgb.White;
 
+    /// <summary>
+    /// More (factor &gt; 1) or less (factor &lt; 1) colourful, at about the same lightness: each channel is moved away from (or towards) the colour's own grey, the average of its
+    /// channels, by <paramref name="factor"/>. A pale tint stays pale — it just stops looking washed out. Channels are clamped to 0..255.
+    /// </summary>
+    public static Rgb Saturate(Rgb c, double factor)
+    {
+        double grey = (c.R + c.G + c.B) / 3.0;
+        byte Channel(byte v) => (byte)Math.Clamp(Math.Round(grey + (v - grey) * factor), 0, 255);
+        return new Rgb(Channel(c.R), Channel(c.G), Channel(c.B));
+    }
+
     /// <summary>A hover/pressed shade of a colour: darker normally, but LIGHTER when the colour is already very dark (darkening black does nothing).</summary>
     public static Rgb Shade(Rgb c, double amount) =>
         Luminance(c) < 0.10 ? Mix(c, Rgb.White, amount * 1.3) : Mix(c, Rgb.Black, amount);
