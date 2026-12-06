@@ -1,3 +1,6 @@
+# -NoWait: don't wait for a key at the end (PullAndPublish.ps1 calls it that way and waits once itself).
+param([switch]$NoWait)
+
 $ErrorActionPreference = "Stop"
 
 # Keeps the window open at the end so the output can be read when the script is launched by
@@ -107,7 +110,7 @@ catch {
     $exitCode = 1
 }
 finally {
-    Wait-ForKeyPress
+    if (-not $NoWait) { Wait-ForKeyPress }
 }
 
 exit $exitCode

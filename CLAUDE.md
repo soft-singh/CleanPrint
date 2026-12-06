@@ -15,12 +15,14 @@ here.
 - `CleanPrint.App` — the WPF UI. `MainViewModel.cs` and `MainWindow.xaml`/
   `.xaml.cs` hold almost all the logic; `PolygonViewModel.cs` is the
   per-polygon state (vertices, purpose, color/thickness, selection).
-- `Scripts/` — `Publish`, `AddCleanPrinter`, `RemoveCleanPrinter`, `DeleteObsoleteFiles` (EVERY script ships as .ps1 + .cmd twin)
+- `Scripts/` — `PullAndPublish`, `Publish`, `AddCleanPrinter`, `RemoveCleanPrinter`, `DeleteObsoleteFiles` (EVERY script ships as .ps1 + .cmd twin)
   (PowerShell, not part of the .NET build).
 
 ## Versioning convention
-Each meaningful checkpoint gets an annotated git tag `ver_0.1.N`, created
-**only once the person has tested and confirmed it works**. If a change
+Every version gets an annotated tag `ver_X.Y.Z`, created AUTOMATICALLY by
+`Scripts/PullAndPublish.ps1` on the user's PC after a successful pull + build
+(from `<Version>` in CleanPrint.App.csproj; skipped if the tag is already on
+GitHub). The Claude Code session cannot push tags (git and the API both 403). If a change
 regresses something, the fix is to `git checkout ver_0.1.N -- .` back to the
 last good tag rather than trying to patch forward blind. Several regressions
 in this project's history happened from stacking multiple risky changes
@@ -265,7 +267,7 @@ before the person actually runs the app.
 - Deleted: when LoadJob moves to another job (`PrivateJobService.DeleteFolder`, retries for ~10 s since a preview may still hold a file), at App exit and at App start (`PurgeAll`; also clears the marker file).
 - The Watcher is a separate process: the App keeps `private-mode.flag` (CleanPrintPaths.PrivateModeFlagPath) while the mode is on; the Watcher honours it only if the App is really running (a crash can leave a stale
   file) — with silent export on, a job captured then is exported and its cache copy deleted. UI: title-bar toggle (`FlatIconToggleButton`, `IconPrivate`), a PRIVATE tag by the title, and a purple strip under the title
-  bar (fixed `PrivateModeBrush`, readable on every theme) shown whenever the mode is on OR the job on screen is private (it stays private after the mode is switched off, until you leave it).
+  bar (fixed `PrivateModeBrush`, readable on every theme) shown while the mode is ON only (ver_0.23.4; before, it stayed for a private job on screen). The job on screen stays private after the mode is switched off, until you leave it.
 - Known: opening an ordinary job from Open Job while in private mode edits that ordinary job (it is not copied); not restricted.
 
 ## All features requested so far are built
@@ -276,9 +278,9 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Work directly on `main`. Do NOT create feature branches or `claude/...` branches; commit and push to `main`.
 - The user builds and tests on Windows (WPF cannot be compiled on Linux). Never claim a change compiled. State assumptions and what to check first.
 - One request = one commit on `main`. Message format: `X.Y.Z: short summary`.
-- Bump `<Version>` in CleanPrint.App/CleanPrint.App.csproj on every change, add a short `## ver_X.Y.Z` note at the end of this file, and tag the commit `ver_X.Y.Z`, then push the tag.
+- Bump `<Version>` in CleanPrint.App/CleanPrint.App.csproj on every change and add a short `## ver_X.Y.Z` note at the end of this file. Don't tag from the session: PullAndPublish tags it.
 - Before every commit run `python3 Tests/verify_static.py`. Run `cd Tests/CoreChecks && dotnet run -c Release` when Core changed (delete bin/obj after).
-- No zip packaging any more. The user pulls `main`, builds with Scripts/Publish.cmd and tests.
+- No zip packaging any more. The user runs Scripts/PullAndPublish.cmd (git pull --ff-only, Publish.ps1 -NoWait, tag) and tests.
 - Scripts in `Scripts/`: every script ships as .ps1 plus a .cmd wrapper (CRLF line endings). The .cmd files are double-clicked: Add/Remove self-elevate; Publish/Add/Remove .ps1 already wait for a key, so their .cmd must not `pause`; only DeleteObsoleteFiles.cmd pauses.
 - When a version deletes a file, add its path to `$Obsolete` in Scripts/DeleteObsoleteFiles.ps1.
 - Project style: replies short; for bug fixes describe only what changed, no full files unless asked.
@@ -301,3 +303,7 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Freeze Row/Column band no longer covers the preview scrollbars: the overlay ItemsControl (`FrozenOverlayHost`) is clipped to `PART_ScrollContentPresenter`'s rect on every
   ScrollChanged (`UpdateFrozenOverlayClip`); clip only, layout untouched; no clip if the presenter has no size yet.
 - `opencv_videoio_ffmpeg4100_64.dll` is excluded from build/publish (target `ExcludeOpenCvFfmpeg` in App and Watcher csproj) — no VideoCapture/VideoWriter is used.
+
+## ver_0.23.4
+- Private mode: switching it off removes the purple strip and PRIVATE tag at once, also when a private job is on screen (`ShowPrivateBanner => _isPrivateMode`; that job is still deleted when you leave it).
+- `Scripts/PullAndPublish.ps1/.cmd`: `git pull --ff-only` the current branch, run Publish.ps1 `-NoWait`, then tag `ver_<Version>` and push the tag if GitHub doesn't have it. Publish.ps1 gained `-NoWait`.

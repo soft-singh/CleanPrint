@@ -354,14 +354,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>True while the job on screen is a private one (it started in private mode — and stays private even if the mode is switched off, until you leave it).</summary>
     public bool IsViewingPrivateJob => CleanPrintPaths.IsPrivateJobId(_jobId);
 
-    /// <summary>The purple strip under the title bar shows whenever private mode is on, or the job on screen is a private one (which will be deleted).</summary>
-    public bool ShowPrivateBanner => _isPrivateMode || IsViewingPrivateJob;
+    /// <summary>The purple strip under the title bar (and the PRIVATE tag) show while private mode is ON, and only then (ver_0.23.4). Switching the mode off
+    /// removes them at once, even if the job on screen is a private one: that job is still deleted when you leave it, which the status line says when the
+    /// mode is switched off. (Before 0.23.4 the strip stayed for a private job on screen, which read as "private mode won't turn off".)</summary>
+    public bool ShowPrivateBanner => _isPrivateMode;
 
-    public string PrivateBannerText => _isPrivateMode
-        ? (IsViewingPrivateJob
-            ? "PRIVATE MODE — this job, and any new ones, are not saved. They are deleted when you open another job or close Clean Print."
-            : "PRIVATE MODE — jobs captured or created from now on are not saved. They are deleted when you open another job or close Clean Print.")
-        : "PRIVATE JOB — this job is not saved. It is deleted when you open another job or close Clean Print.";
+    public string PrivateBannerText => IsViewingPrivateJob
+        ? "PRIVATE MODE — this job, and any new ones, are not saved. They are deleted when you open another job or close Clean Print."
+        : "PRIVATE MODE — jobs captured or created from now on are not saved. They are deleted when you open another job or close Clean Print.";
 
     private void RaisePrivateStateChanged()
     {

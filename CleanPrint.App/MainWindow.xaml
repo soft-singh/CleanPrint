@@ -251,7 +251,7 @@
             </Grid>
         </Border>
 
-        <!-- PRIVATE strip: there for as long as private mode is on, or the job on screen is a private one that will be deleted. Fixed purple with white text on every theme, so it can't be missed. -->
+        <!-- PRIVATE strip: there for as long as private mode is on (ShowPrivateBanner). Fixed purple with white text on every theme, so it can't be missed. -->
         <Border Background="{StaticResource PrivateModeBrush}" Padding="12,4" Visibility="{Binding ShowPrivateBanner, Converter={StaticResource BoolToVisibility}}">
             <DockPanel LastChildFill="True">
                 <Path DockPanel.Dock="Left" Style="{StaticResource IconPath}" Data="{StaticResource IconPrivate}" Fill="White" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
