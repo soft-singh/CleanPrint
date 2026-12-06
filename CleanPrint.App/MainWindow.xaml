@@ -763,8 +763,10 @@
                      local space — unambiguously lines up with FreezeClipGeometry, which is already
                      zoom-scaled), and repositioned by code-behind (UpdateFrozenOverlayPosition) via
                      RenderTransform — Row tracks horizontal scroll but stays vertically pinned;
-                     Column tracks vertical scroll but stays horizontally pinned. -->
-                <ItemsControl ItemsSource="{Binding Polygons}" IsHitTestVisible="True">
+                     Column tracks vertical scroll but stays horizontally pinned.
+                     Clipped (never re-laid-out) to the ScrollViewer's viewport by code-behind
+                     (UpdateFrozenOverlayClip), so a band never covers the scrollbars (ver_0.23.3). -->
+                <ItemsControl x:Name="FrozenOverlayHost" ItemsSource="{Binding Polygons}" IsHitTestVisible="True">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>

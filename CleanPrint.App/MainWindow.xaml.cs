@@ -1572,6 +1572,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void UpdateFrozenOverlayPosition()
     {
+        UpdateFrozenOverlayClip();
+
         var frozenPolygons = ViewModel.Polygons.Where(p => p.IsFrozen).ToList();
         if (frozenPolygons.Count == 0)
             return; // nothing to position — skip the TransformToVisual call entirely
@@ -1600,6 +1602,36 @@ public partial class MainWindow : Window
         {
             // Visual tree not fully connected yet (e.g. during initial layout) — a later call
             // (Loaded, or the next ScrollChanged/property change) will succeed.
+        }
+    }
+
+    /// <summary>
+    /// Clips the pinned-overlay layer to the area where the ScrollViewer actually shows content (its
+    /// PART_ScrollContentPresenter), so a frozen band stops at the scrollbars instead of drawing over them
+    /// (and a click on the bar under it reaches the bar: Clip also limits hit-testing). Only the CLIP changes —
+    /// the overlay's size and position are untouched, which is what broke it twice before. The rectangle is
+    /// asked of WPF (TranslatePoint), not worked out by hand. If the presenter isn't laid out yet, no clip
+    /// (the old behaviour) — never a zero-size clip that would hide the band. ScrollChanged also fires when the
+    /// viewport changes size (a scrollbar appearing, a resize), so this stays in step.
+    /// </summary>
+    private void UpdateFrozenOverlayClip()
+    {
+        try
+        {
+            var presenter = PreviewScrollViewer.Template?.FindName("PART_ScrollContentPresenter", PreviewScrollViewer) as FrameworkElement;
+            double width = presenter?.ActualWidth ?? PreviewScrollViewer.ViewportWidth;
+            double height = presenter?.ActualHeight ?? PreviewScrollViewer.ViewportHeight;
+            if (width <= 0 || height <= 0)
+            {
+                FrozenOverlayHost.Clip = null;
+                return;
+            }
+            var topLeft = ((UIElement?)presenter ?? PreviewScrollViewer).TranslatePoint(new Point(0, 0), FrozenOverlayHost);
+            FrozenOverlayHost.Clip = new RectangleGeometry(new Rect(topLeft.X, topLeft.Y, width, height));
+        }
+        catch (InvalidOperationException)
+        {
+            FrozenOverlayHost.Clip = null; // not connected yet; a later call sets it
         }
     }
 

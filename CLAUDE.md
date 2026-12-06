@@ -34,10 +34,10 @@ frozen band fixed on screen while the rest scrolls) has broken completely
 `ScrollViewer.ViewportWidth` binding resolving to 0 and collapsing the whole
 overlay, once from a seemingly-independent margin/wrapper change. Both times
 the fix was reverting to the last known-good tag rather than patching further.
-Known accepted limitation, deliberately not touched again: the frozen band
-overlaps the scrollbar (right for Freeze Row, would be bottom for Freeze
-Column) — a fixed-margin attempt at fixing this is what caused one of the two
-regressions. Treat any change to this specific overlay/positioning code as
+The frozen band used to overlap the scrollbar; fixed in ver_0.23.3 by CLIPPING
+the overlay layer (`FrozenOverlayHost.Clip`, `UpdateFrozenOverlayClip`) to the
+ScrollViewer's content presenter rect — no size/position/margin change. (A
+fixed-margin attempt at this is what caused one of the two regressions.) Treat any change to this specific overlay/positioning code as
 high-risk; test in isolation before layering anything else on top.
 
 ## Key coordinate-system facts (get these wrong and things silently misalign)
@@ -57,7 +57,6 @@ high-risk; test in isolation before layering anything else on top.
 ## Known, accepted limitations (not bugs — don't "fix" without discussion)
 - Split/Print still use the original page — Hide Row/Column only affects the
   live preview, not split tiles or printed output.
-- Freeze Row/Column's pinned overlay renders over the scrollbar.
 - Freeze Row/Column no longer requires/enforces spanning the full page
   width/height (this was removed deliberately) — a narrower band pins/hides
   only its own drawn extent.
@@ -297,3 +296,8 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 
 ## ver_0.23.2
 - Title bar no longer says "Waiting for a print job..." at start (initial StatusText is empty; the title shows just "Clean Print").
+
+## ver_0.23.3
+- Freeze Row/Column band no longer covers the preview scrollbars: the overlay ItemsControl (`FrozenOverlayHost`) is clipped to `PART_ScrollContentPresenter`'s rect on every
+  ScrollChanged (`UpdateFrozenOverlayClip`); clip only, layout untouched; no clip if the presenter has no size yet.
+- `opencv_videoio_ffmpeg4100_64.dll` is excluded from build/publish (target `ExcludeOpenCvFfmpeg` in App and Watcher csproj) — no VideoCapture/VideoWriter is used.

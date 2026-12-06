@@ -34,4 +34,15 @@
     <ProjectReference Include="..\CleanPrint.Core\CleanPrint.Core.csproj" />
   </ItemGroup>
 
+  <!-- OpenCvSharp4.runtime.win also ships opencv_videoio_ffmpeg4100_64.dll (~27 MB), the FFmpeg plugin OpenCV loads only for
+       VideoCapture/VideoWriter. CleanPrint never reads or writes video (ImRead/ImDecode/ImEncode don't use it), so it is left
+       out of the build/publish output and the .deps.json (ver_0.23.3). Removed straight after the package assets are resolved,
+       before anything copies them or writes the deps file. -->
+  <Target Name="ExcludeOpenCvFfmpeg" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('opencv_videoio_ffmpeg'))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('opencv_videoio_ffmpeg'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>
