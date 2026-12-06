@@ -273,11 +273,16 @@ before the person actually runs the app.
 Slim scrollbars, mirror, new blank job with page management, pictures on a page, and edit base image. Possible follow-ups the user has not asked for: zoom inside the editor; a one-level
 "undo the base image edit" in the main window (today undo exists only inside the editor); multi-select insert of pictures.
 
-## Delivery rules (ver_0.22.4)
-- Every script in `Scripts/` ships as `.ps1` AND a `.cmd` wrapper (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0X.ps1" %*`; CRLF line endings).
-- `Scripts/DeleteObsoleteFiles.ps1/.cmd` holds the list `$Obsolete` of source files removed from the project. When a version deletes a file, ADD it to that list (unzipping over an old tree never deletes).
-- The zip has ONE top-level folder `CleanPrint/` holding everything: `cd /home/claude && zip -rq out.zip CleanPrint -x "CleanPrint/.git/*" "*/bin/*" "*/obj/*"`.
-- `.cmd` files are meant to be DOUBLE-CLICKED: Add/Remove self-elevate (UAC) from the .cmd, all .cmd files `pause` at the end so the window stays open. Keep CRLF.
+## Git and delivery workflow (Claude Code web)
+- Work directly on `main`. Do NOT create feature branches or `claude/...` branches; commit and push to `main`.
+- The user builds and tests on Windows (WPF cannot be compiled on Linux). Never claim a change compiled. State assumptions and what to check first.
+- One request = one commit on `main`. Message format: `X.Y.Z: short summary`.
+- Bump `<Version>` in CleanPrint.App/CleanPrint.App.csproj on every change, add a short `## ver_X.Y.Z` note at the end of this file, and tag the commit `ver_X.Y.Z`, then push the tag.
+- Before every commit run `python3 Tests/verify_static.py`. Run `cd Tests/CoreChecks && dotnet run -c Release` when Core changed (delete bin/obj after).
+- No zip packaging any more. The user pulls `main`, builds with Scripts/Publish.cmd and tests.
+- Scripts in `Scripts/`: every script ships as .ps1 plus a .cmd wrapper (CRLF line endings). The .cmd files are double-clicked: Add/Remove self-elevate; Publish/Add/Remove .ps1 already wait for a key, so their .cmd must not `pause`; only DeleteObsoleteFiles.cmd pauses.
+- When a version deletes a file, add its path to `$Obsolete` in Scripts/DeleteObsoleteFiles.ps1.
+- Project style: replies short; for bug fixes describe only what changed, no full files unless asked.
 
 ## ver_0.23.0
 - Toolbar/menu say "Polyline" (the freehand open/closed tool; resource key stays `IconPolygon`, geometry redrawn as a line with square vertex handles).
