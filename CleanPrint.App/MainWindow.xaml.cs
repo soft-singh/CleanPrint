@@ -323,6 +323,7 @@ public partial class MainWindow : Window
             menu.Items.Add(new Separator());
         }
         AddMenuItem(menu, "Delete This Page…", DeleteCurrentPageWithConfirmation, idle && ViewModel.CanDeletePage);
+        AddMenuItem(menu, "Delete Pages…", DeletePagesWithConfirmation, idle && ViewModel.CanDeletePage);
         menu.IsOpen = true;
     }
 
@@ -333,6 +334,34 @@ public partial class MainWindow : Window
             "Delete Page", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer == MessageBoxResult.Yes)
             await ViewModel.DeleteCurrentPageAsync();
+    }
+
+    /// <summary>Delete several pages: type them like a print range (2, 4-6), check the list, confirm. At least one page must stay.</summary>
+    private async void DeletePagesWithConfirmation()
+    {
+        int count = ViewModel.PageCount;
+        var dialog = new TextInputDialog("Delete Pages",
+            $"Pages to delete, e.g. 2, 4-6 (this job has {count} pages):", ViewModel.CurrentPageNumber.ToString()) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+
+        var indices = CleanPrint.Core.Models.PrintPageRange.Parse(dialog.InputText, count);
+        if (indices.Count == 0)
+        {
+            MessageBox.Show(this, $"\"{dialog.InputText}\" names no page of this job (pages 1-{count}).", "Delete Pages", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (indices.Count >= count)
+        {
+            MessageBox.Show(this, "That is every page. A job needs at least one page, so leave one out.", "Delete Pages", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string list = MainViewModel.PageListText(indices.Select(i => i + 1));
+        var answer = MessageBox.Show(this,
+            $"Delete {(indices.Count == 1 ? "page" : $"{indices.Count} pages:")} {list} of {count}?\n\nThe pages and everything drawn on them will be removed from this job (the page files are deleted). This cannot be undone.",
+            "Delete Pages", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes)
+            await ViewModel.DeletePagesAsync(indices);
     }
 
     private void OpenImageButton_Click(object sender, RoutedEventArgs e)

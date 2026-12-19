@@ -32,8 +32,9 @@ public static class PrintPageRange
             var bounds = part.Split('-', 2, StringSplitOptions.TrimEntries);
             if (bounds.Length == 2 && int.TryParse(bounds[0], out int start) && int.TryParse(bounds[1], out int end))
             {
-                for (int page = Math.Min(start, end); page <= Math.Max(start, end); page++)
-                    if (page >= 1 && page <= pageCount) result.Add(page - 1);
+                // Clamped to the job first, so a typo like "1-999999999" doesn't loop a billion times.
+                for (int page = Math.Max(1, Math.Min(start, end)); page <= Math.Min(pageCount, Math.Max(start, end)); page++)
+                    result.Add(page - 1);
             }
             else if (bounds.Length == 1 && int.TryParse(bounds[0], out int single) && single >= 1 && single <= pageCount)
             {

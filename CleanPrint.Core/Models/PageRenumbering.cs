@@ -63,16 +63,40 @@ public static class PageRenumbering
     /// name, and page_0002 would sort before page_001. A name that isn't page_&lt;digits&gt;.ext is renumbered as page_NNNN with its extension. Files before the deleted one are untouched.
     /// The caller should rename in two steps (each to a temporary name, then to its target) so no target can collide with a file not yet moved.
     /// </summary>
-    public static List<(string From, string To)> PlanDeleteRenamesByName(IReadOnlyList<string> orderedFileNames, int deletedIndex)
+    public static List<(string From, string To)> PlanDeleteRenamesByName(IReadOnlyList<string> orderedFileNames, int deletedIndex) =>
+        PlanDeleteRenamesByName(orderedFileNames, new[] { deletedIndex });
+
+    /// <summary>
+    /// The same for deleting SEVERAL pages at once (ver_0.23.7): <paramref name="deletedIndices"/> are 0-based, any order, duplicates and out-of-range values ignored. Every surviving
+    /// file after the first deleted one takes the number of its new position. Rename in two steps (temporary names first), as for one page.
+    /// </summary>
+    public static List<(string From, string To)> PlanDeleteRenamesByName(IReadOnlyList<string> orderedFileNames, IEnumerable<int> deletedIndices)
     {
+        var deleted = new HashSet<int>(deletedIndices.Where(i => i >= 0 && i < orderedFileNames.Count));
         var plan = new List<(string, string)>();
-        for (int i = deletedIndex + 1; i < orderedFileNames.Count; i++)
+        int newIndex = 0;
+        for (int i = 0; i < orderedFileNames.Count; i++)
         {
+            if (deleted.Contains(i)) continue;
             string from = orderedFileNames[i];
-            string to = RenumberedName(from, i); // new position i-1, so page number i
-            if (!string.Equals(from, to, StringComparison.Ordinal)) plan.Add((from, to));
+            string to = RenumberedName(from, newIndex + 1);
+            if (newIndex != i && !string.Equals(from, to, StringComparison.Ordinal)) plan.Add((from, to));
+            newIndex++;
         }
         return plan;
+    }
+
+    /// <summary>A page's new number after the pages numbered <paramref name="deletedPageNumbers"/> are deleted: null for a deleted page, otherwise moved down by how many deleted pages came before it.</summary>
+    public static int? AfterDeleteMany(int pageNumber, IReadOnlyCollection<int> deletedPageNumbers) =>
+        deletedPageNumbers.Contains(pageNumber) ? null : pageNumber - deletedPageNumbers.Count(d => d < pageNumber);
+
+    /// <summary>The page (0-based) to show after deleting <paramref name="deletedIndices"/> from a job of <paramref name="oldPageCount"/> pages: the page that took the place of the FIRST
+    /// deleted one, or the new last page if everything from there on went.</summary>
+    public static int IndexToShowAfterDeleteMany(IReadOnlyCollection<int> deletedIndices, int oldPageCount)
+    {
+        int remaining = oldPageCount - deletedIndices.Distinct().Count(i => i >= 0 && i < oldPageCount);
+        if (remaining <= 0 || deletedIndices.Count == 0) return 0;
+        return Math.Min(deletedIndices.Min(), remaining - 1);
     }
 
     /// <summary>The file name <paramref name="fileName"/> would have as page <paramref name="newPageNumber"/>, keeping its digit count (at least) and extension.</summary>

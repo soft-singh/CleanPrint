@@ -217,6 +217,34 @@ GeoPoint G(double x, double y) => new(x, y);
     C(allOk, "deleting any page of a 12-page captured job leaves page_001..page_011, no collisions, sorted in page order");
 }
 
+// ======================= deleting SEVERAL pages at once =======================
+{
+    var names = Enumerable.Range(1, 6).Select(n => $"page_{n:D3}.png").ToList();
+    var plan = PageRenumbering.PlanDeleteRenamesByName(names, new[] { 3, 1, 1, 99 });
+    C(plan.SequenceEqual(new[] { ("page_003.png", "page_002.png"), ("page_005.png", "page_003.png"), ("page_006.png", "page_004.png") }), "deleting pages 2 and 4 of 6 (any order, duplicates and out-of-range ignored): 3->2, 5->3, 6->4");
+    var del = new[] { 2, 4 };
+    C(PageRenumbering.AfterDeleteMany(1, del) == 1 && PageRenumbering.AfterDeleteMany(2, del) == null && PageRenumbering.AfterDeleteMany(3, del) == 2 && PageRenumbering.AfterDeleteMany(4, del) == null && PageRenumbering.AfterDeleteMany(6, del) == 4, "page numbers follow the files: 1 stays, 3->2, 6->4, deleted ones drop");
+    C(PageRenumbering.IndexToShowAfterDeleteMany(new[] { 1, 3 }, 6) == 1 && PageRenumbering.IndexToShowAfterDeleteMany(new[] { 4, 5 }, 6) == 3, "after deleting, the page that took the first deleted one's place is shown (or the new last page)");
+    // Every subset of an 8-page job (except all pages): two-step rename has no collisions, the result is contiguous, and each survivor ends up where AfterDeleteMany says.
+    bool ok = true;
+    for (int mask = 1; mask < (1 << 8) - 1; mask++)
+    {
+        var all = Enumerable.Range(1, 8).Select(n => $"page_{n:D3}.png").ToList();
+        var dIdx = Enumerable.Range(0, 8).Where(i => (mask & (1 << i)) != 0).ToList();
+        var files = new Dictionary<string, int>(); // name -> ORIGINAL page number
+        for (int i = 0; i < 8; i++) if (!dIdx.Contains(i)) files[all[i]] = i + 1;
+        var steps = PageRenumbering.PlanDeleteRenamesByName(all, dIdx);
+        foreach (var (f, _) in steps) { int o = files[f]; files.Remove(f); files["tmp_" + f] = o; }
+        foreach (var (f, t) in steps) { int o = files["tmp_" + f]; files.Remove("tmp_" + f); if (files.ContainsKey(t)) ok = false; files[t] = o; }
+        var sorted = files.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        var dNums = dIdx.Select(i => i + 1).ToList();
+        for (int k = 0; k < sorted.Count; k++)
+            if (sorted[k].Key != $"page_{k + 1:D3}.png" || PageRenumbering.AfterDeleteMany(sorted[k].Value, dNums) != k + 1) ok = false;
+    }
+    C(ok, "every way of deleting pages from an 8-page job (254 cases): no collisions, page_001.. contiguous, each page lands where its annotations are moved to");
+    C(PrintPageRange.Parse("1-999999999", 5).Count == 5 && PrintPageRange.Parse("-3-2", 5).Count == 0, "a huge typed range is clamped to the job at once");
+}
+
 //@@NEW-CHECKS@@
 
 Console.WriteLine($"\n{passes} passed, {fails} failed");

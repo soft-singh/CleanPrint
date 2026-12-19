@@ -317,3 +317,9 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Delete This Page works in ANY multi-page job (captured, opened images, blank): page menu shown by `ShowPageMenu` (blank job or 2+ pages); Add/Insert stay blank-only.
 - Files are renamed by NAME (`PageRenumbering.PlanDeleteRenamesByName`, tested): each keeps its digit count and extension (the Watcher writes `page_001.png`, 3 digits; App/blank jobs `page_0001`), two-step via
   temporary names. The old number-based `PlanDeleteRenames` wrote 4-digit names, which would have sorted before a captured job's 3-digit ones. Per-page state re-keyed by `ReKeyPagesAsync` as before.
+
+## ver_0.23.7
+- Page menu "Delete Pages…" (any job with 2+ pages): a range typed like the print range ("2, 4-6", `PrintPageRange.Parse`), the resolved list shown in the confirmation; refuses every page.
+  `MainViewModel.DeletePagesAsync(indices)` (DeleteCurrentPageAsync = one index): doomed files renamed aside first (rolled back if one is locked), survivors renumbered two-step
+  (`PlanDeleteRenamesByName(names, indices)`), re-keyed with `PageRenumbering.AfterDeleteMany`, then the set-aside files deleted. Tested over all 254 subsets of an 8-page job.
+- `PrintPageRange.Parse` clamps a typed range to the job before looping (a "1-999999999" typo no longer loops a billion times).

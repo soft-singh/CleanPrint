@@ -875,21 +875,28 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// NAME (PageRenumbering.PlanDeleteRenamesByName), keeping each file's own digit count and extension — a captured job's pages are page_001.png — in two steps (temporary
     /// names first) so a rename can never land on a file that hasn't moved yet.
     /// </summary>
-    public async Task DeleteCurrentPageAsync()
+    public Task DeleteCurrentPageAsync() => DeletePagesAsync(new[] { CurrentPageIndex });
+
+    /// <summary>
+    /// Deletes several pages at once (0-based <paramref name="indices"/>; duplicates and out-of-range ones ignored), for good — the caller asks first. At least one page must remain.
+    /// Order on disk, so a failure can't leave files and annotations out of step: (1) each doomed file is renamed aside (a locked file fails HERE, and the ones already moved are put
+    /// back); (2) the survivors are renumbered in two steps; (3) annotations etc. are re-keyed; (4) the set-aside files are deleted (best effort — a leftover "deleting-…" file is not a page).
+    /// </summary>
+    public async Task DeletePagesAsync(IReadOnlyCollection<int> indices)
     {
         if (string.IsNullOrEmpty(_jobId) || IsBusy) return;
 
         int count = _pageFilePaths.Count;
-        if (count <= 1)
+        var doomed = indices.Where(i => i >= 0 && i < count).Distinct().OrderBy(i => i).ToList();
+        if (doomed.Count == 0) return;
+        if (doomed.Count >= count)
         {
-            StatusText = "A job needs at least one page, so its only page can't be deleted.";
+            StatusText = "A job needs at least one page, so not every page can be deleted.";
             return;
         }
 
         string jobFolder = CleanPrintPaths.JobFolder(_jobId);
-        int index = CurrentPageIndex;
-        int deletedNumber = index + 1;
-        string deletedFile = _pageFilePaths[index];
+        var deletedNumbers = doomed.Select(i => i + 1).ToList();
 
         IsBusy = true;
         bool done = false;
@@ -898,20 +905,39 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var names = _pageFilePaths.Select(p => Path.GetFileName(p)).ToList();
             await Task.Run(() =>
             {
-                File.Delete(deletedFile);
-                var plan = PageRenumbering.PlanDeleteRenamesByName(names, index);
                 string stamp = Guid.NewGuid().ToString("N")[..8];
+                var setAside = new List<(string Original, string Temp)>();
+                try
+                {
+                    foreach (int i in doomed)
+                    {
+                        string temp = Path.Combine(jobFolder, $"deleting-{stamp}-{names[i]}");
+                        File.Move(_pageFilePaths[i], temp);
+                        setAside.Add((_pageFilePaths[i], temp));
+                    }
+                }
+                catch
+                {
+                    foreach (var (original, temp) in setAside)
+                        try { File.Move(temp, original); } catch { /* best effort: the page list is re-read from disk below */ }
+                    throw;
+                }
+
+                var plan = PageRenumbering.PlanDeleteRenamesByName(names, doomed);
                 foreach (var (from, _) in plan)
                     File.Move(Path.Combine(jobFolder, from), Path.Combine(jobFolder, $"renumber-{stamp}-{from}"));
                 foreach (var (from, to) in plan)
                     File.Move(Path.Combine(jobFolder, $"renumber-{stamp}-{from}"), Path.Combine(jobFolder, to));
+
+                foreach (var (_, temp) in setAside)
+                    try { File.Delete(temp); } catch { /* not a page_* file, so it is never shown; cleaned up with the job */ }
             });
-            await ReKeyPagesAsync(page => PageRenumbering.AfterDelete(page, deletedNumber));
+            await ReKeyPagesAsync(page => PageRenumbering.AfterDeleteMany(page, deletedNumbers));
             done = true;
         }
         catch (Exception ex)
         {
-            StatusText = $"Could not delete the page: {ex.Message}";
+            StatusText = doomed.Count == 1 ? $"Could not delete the page: {ex.Message}" : $"Could not delete the pages: {ex.Message}";
         }
         finally
         {
@@ -919,8 +945,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
             IsBusy = false;
         }
 
-        await LoadPageAsync(done ? PageRenumbering.IndexToShowAfterDelete(index, count) : Math.Min(index, _pageFilePaths.Count - 1));
-        if (done) StatusText = $"Deleted page {deletedNumber} — now {_pageFilePaths.Count} pages.";
+        int current = Math.Min(CurrentPageIndex, _pageFilePaths.Count - 1);
+        await LoadPageAsync(done ? PageRenumbering.IndexToShowAfterDeleteMany(doomed, count) : Math.Max(0, current));
+        if (done)
+            StatusText = doomed.Count == 1
+                ? $"Deleted page {deletedNumbers[0]} — now {_pageFilePaths.Count} pages."
+                : $"Deleted {doomed.Count} pages ({PageListText(deletedNumbers)}) — now {_pageFilePaths.Count} pages.";
+    }
+
+    /// <summary>Page numbers as a short list with runs joined: 2, 4-6, 9.</summary>
+    public static string PageListText(IEnumerable<int> pageNumbers)
+    {
+        var sorted = pageNumbers.Distinct().OrderBy(n => n).ToList();
+        var parts = new List<string>();
+        for (int i = 0; i < sorted.Count; )
+        {
+            int j = i;
+            while (j + 1 < sorted.Count && sorted[j + 1] == sorted[j] + 1) j++;
+            parts.Add(j == i ? $"{sorted[i]}" : $"{sorted[i]}-{sorted[j]}");
+            i = j + 1;
+        }
+        return string.Join(", ", parts);
     }
 
     /// <summary>Moves everything keyed by page number to its new number (a page that maps to null — the deleted one — is dropped), and saves the annotations.</summary>
