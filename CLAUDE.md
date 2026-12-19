@@ -332,3 +332,8 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
   if one is locked), renames two-step, writes new white pages (blank job: its size; else the size/DPI of the nearest page before it, `PageSizeOf`), re-keys via `Plan.NewNumberOf`, deletes the set-aside files.
   Names keep each file's digit count; new pages use the job's (`DigitWidth`). Tested: 3000 random reorder/delete/add plans run on a simulated folder.
 - Removed: the page context menu, `AddBlankPageAsync`, `DeletePagesAsync`/`DeleteCurrentPageAsync`, the "Delete Pages…" range dialog (all replaced by the window).
+
+## ver_0.24.1
+- Page Manager "Insert Images…" (and dropping image files from Explorer onto the page list, at the drop point): each file becomes a new page, stood upright by its EXIF orientation and saved
+  as PNG (`JobImageStore.WritePagePng`; header check first, `CheckPageImage`, 120 MP limit; thumbnails `LoadUprightThumbnail`). The window returns `NewPageImages` (slot -> file) with `Slots`.
+- `ApplyPageArrangementAsync(slots, newPageImages)` now PREPARES every new page (image or blank) as an `adding-…` temp file before touching any existing file, so an unreadable image changes nothing.

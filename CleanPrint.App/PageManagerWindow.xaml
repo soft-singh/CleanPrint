@@ -8,7 +8,8 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource AppWindowBackgroundBrush}" Foreground="{DynamicResource AppWindowForegroundBrush}"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <!-- Page Manager (ver_0.24.0): every page of the job as a thumbnail. Select (click, Ctrl/Shift+click, Ctrl+A), drag to a new place, Move Earlier/Later, Delete, Add Blank Page.
+    <!-- Page Manager (ver_0.24.0): every page of the job as a thumbnail. Select (click, Ctrl/Shift+click, Ctrl+A), drag to a new place, Move Earlier/Later, Delete, Add Blank Page,
+         Insert Images (also: drop image files from Explorer, at the drop point — ver_0.24.1).
          Nothing changes on disk until Apply; Cancel throws the whole arrangement away. The result is a list of slots (PageArrangement, Core) applied by MainViewModel.ApplyPageArrangementAsync. -->
     <Window.Resources>
         <Style x:Key="PageTileItem" TargetType="ListBoxItem">
@@ -44,6 +45,8 @@
             <Button x:Name="MoveLaterButton" Content="Move Later" Click="MoveLater_Click" Padding="12,4" Margin="0,0,16,0" ToolTip="Move the selected pages one place towards the end (Ctrl+Right)."/>
             <Button x:Name="AddBlankButton" Content="Add Blank Page" Click="AddBlank_Click" Padding="12,4" Margin="0,0,6,0"
                     ToolTip="Add a white page after the selected pages (at the end if none is selected), the size of the page before it."/>
+            <Button x:Name="InsertImagesButton" Content="Insert Images…" Click="InsertImages_Click" Padding="12,4" Margin="0,0,6,0"
+                    ToolTip="Add image files as new pages, after the selected pages (at the end if none is selected). You can also drag image files here from Explorer."/>
             <Button x:Name="DeleteButton" Content="Delete" Click="Delete_Click" Padding="12,4" Margin="0,0,16,0" ToolTip="Remove the selected pages (Delete). A job keeps at least one page."/>
             <Button x:Name="ResetButton" Content="Reset" Click="Reset_Click" Padding="12,4" ToolTip="Back to the pages as they are now: undo every change made in this window."/>
         </WrapPanel>
@@ -55,7 +58,7 @@
                 <Button Content="Cancel" Click="Cancel_Click" Padding="14,4" IsCancel="True"/>
             </StackPanel>
             <TextBlock x:Name="SummaryText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeSubTextBrush}"
-                       Text="Drag pages to reorder them. Ctrl+click or Shift+click to select several."/>
+                       Text="Drag pages to reorder them, or drop image files here to add them as pages."/>
         </DockPanel>
 
         <ListBox x:Name="PageList" SelectionMode="Extended" AllowDrop="True"

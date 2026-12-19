@@ -11,7 +11,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using CleanPrint.App.Services;
 using CleanPrint.App.ViewModels;
+using Microsoft.Win32;
 using CleanPrint.Core.Models;
 
 namespace CleanPrint.App;
@@ -31,6 +33,9 @@ public partial class PageManagerWindow : Window
 
     /// <summary>The arrangement chosen (set when the dialog returns true): slot k = the original 0-based index that becomes page k+1, or PageArrangement.NewPage.</summary>
     public IReadOnlyList<int> Slots { get; private set; } = Array.Empty<int>();
+
+    /// <summary>For the new pages that come from image files: slot -> the file (the other new pages are blank).</summary>
+    public IReadOnlyDictionary<int, string> NewPageImages { get; private set; } = new Dictionary<int, string>();
 
     public PageManagerWindow(IReadOnlyList<string> pageFiles, int currentIndex, string jobName)
     {
@@ -66,7 +71,7 @@ public partial class PageManagerWindow : Window
         {
             var t = _tiles[k];
             t.Label = $"Page {k + 1}";
-            t.Caption = t.IsNew ? "new blank page" : t.OriginalIndex != k ? $"was page {t.OriginalIndex + 1}" : "";
+            t.Caption = t.ImagePath is { } image ? Path.GetFileName(image) : t.IsNew ? "new blank page" : t.OriginalIndex != k ? $"was page {t.OriginalIndex + 1}" : "";
         }
     }
 
@@ -146,7 +151,7 @@ public partial class PageManagerWindow : Window
         if (selected > 0) parts.Add($"{selected} selected");
         SummaryText.Text = IsChanged || selected > 0
             ? string.Join(" · ", parts) + (IsChanged ? " — Apply to save." : "")
-            : "Drag pages to reorder them. Ctrl+click or Shift+click to select several.";
+            : "Drag pages to reorder them, or drop image files here to add them as pages.";
     }
 
     private bool IsChanged =>
@@ -217,6 +222,54 @@ public partial class PageManagerWindow : Window
         UpdateState();
     }
 
+    private void InsertImages_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Insert Images as Pages",
+            Filter = "Image files|" + string.Join(";", JobImageStore.PageImageExtensions.Select(x => "*" + x)) + "|All files|*.*",
+            Multiselect = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var sel = SelectedInOrder();
+        InsertImages(dialog.FileNames, sel.Count > 0 ? _tiles.IndexOf(sel[^1]) + 1 : _tiles.Count);
+    }
+
+    /// <summary>Adds image files as new pages at position <paramref name="at"/>, in the order given (Explorer's order for a drop, the dialog's for the button). Files that can't be read
+    /// or are too big are left out and listed. The pages are only written at Apply.</summary>
+    private void InsertImages(IReadOnlyList<string> files, int at)
+    {
+        var problems = new List<string>();
+        var added = new List<PageTile>();
+        foreach (var file in files)
+        {
+            if (JobImageStore.CheckPageImage(file) is { } problem) { problems.Add($"{Path.GetFileName(file)}: {problem}"); continue; }
+            added.Add(new PageTile(PageArrangement.NewPage) { ImagePath = file });
+        }
+        at = Math.Clamp(at, 0, _tiles.Count);
+        for (int i = 0; i < added.Count; i++) _tiles.Insert(at + i, added[i]);
+        if (added.Count > 0)
+        {
+            Renumber();
+            Reselect(added);
+            UpdateState();
+            foreach (var tile in added) _ = LoadImageThumbnailAsync(tile);
+        }
+        if (problems.Count > 0)
+            MessageBox.Show(this, "These files were not added:\n\n" + string.Join("\n", problems), "Insert Images", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async Task LoadImageThumbnailAsync(PageTile tile)
+    {
+        string path = tile.ImagePath!;
+        tile.Thumbnail = await Task.Run(() => JobImageStore.LoadUprightThumbnail(path, 240));
+    }
+
+    private static List<string> DroppedImageFiles(IDataObject data) =>
+        data.GetData(DataFormats.FileDrop) is string[] paths
+            ? paths.Where(p => File.Exists(p) && JobImageStore.PageImageExtensions.Contains(Path.GetExtension(p).ToLowerInvariant())).ToList()
+            : new List<string>();
+
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
         Reset();
@@ -249,6 +302,7 @@ public partial class PageManagerWindow : Window
             if (answer != MessageBoxResult.Yes) return;
         }
         Slots = _tiles.Select(t => t.OriginalIndex).ToList();
+        NewPageImages = _tiles.Select((t, k) => (t, k)).Where(x => x.t.ImagePath is not null).ToDictionary(x => x.k, x => x.t.ImagePath!);
         DialogResult = true;
     }
 
@@ -301,8 +355,10 @@ public partial class PageManagerWindow : Window
 
     private void PageList_DragOver(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(typeof(List<PageTile>))) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
-        e.Effects = DragDropEffects.Move;
+        bool tiles = e.Data.GetDataPresent(typeof(List<PageTile>));
+        bool files = !tiles && DroppedImageFiles(e.Data).Count > 0;   // image files dragged in from Explorer
+        if (!tiles && !files) { e.Effects = DragDropEffects.None; ClearDropMarker(); e.Handled = true; return; }
+        e.Effects = tiles ? DragDropEffects.Move : DragDropEffects.Copy;
         var (tile, after) = DropTarget(e);
         ClearDropMarker();
         if (tile is not null)
@@ -319,6 +375,15 @@ public partial class PageManagerWindow : Window
     private void PageList_Drop(object sender, DragEventArgs e)
     {
         ClearDropMarker();
+        if (!e.Data.GetDataPresent(typeof(List<PageTile>)))
+        {
+            var files = DroppedImageFiles(e.Data);
+            if (files.Count == 0) return;
+            var (onTile, afterIt) = DropTarget(e);
+            InsertImages(files, onTile is null ? _tiles.Count : _tiles.IndexOf(onTile) + (afterIt ? 1 : 0));
+            e.Handled = true;
+            return;
+        }
         if (e.Data.GetData(typeof(List<PageTile>)) is not List<PageTile> moving || moving.Count == 0) return;
         var (tile, after) = DropTarget(e);
         int target;
@@ -403,8 +468,11 @@ public sealed class PageTile : INotifyPropertyChanged
     /// <summary>The white sheet shown for a new page, or while a thumbnail loads (A4 portrait shape unless set).</summary>
     public double PlaceholderWidth { get; set; } = 112;
     public double PlaceholderHeight { get; set; } = 158;
-    public Visibility PlaceholderVisibility => _thumbnail is null || IsNew ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility NewLabelVisibility => IsNew ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>For a new page made from an image file: that file (null for a blank new page or an existing page).</summary>
+    public string? ImagePath { get; init; }
+
+    public Visibility PlaceholderVisibility => _thumbnail is null || (IsNew && ImagePath is null) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NewLabelVisibility => IsNew && ImagePath is null ? Visibility.Visible : Visibility.Collapsed;   // "NEW" on a blank sheet only; an image page shows its picture
 
     private bool _dropBefore, _dropAfter;
     public bool DropBefore { get => _dropBefore; set { if (Set(ref _dropBefore, value)) OnPropertyChanged(nameof(DropBeforeVisibility)); } }

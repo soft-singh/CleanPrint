@@ -831,12 +831,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Puts the job's pages into a new order, deleting the ones left out and adding new blank pages (<see cref="PageArrangement"/>, Core, tested by simulation): <paramref name="slots"/>[k]
-    /// is the 0-based index of the existing page that becomes page k+1, or <see cref="PageArrangement.NewPage"/> for a new white page. A new page has the job's page size (blank job) or the
-    /// size and DPI of the nearest existing page before it (else after it). Everything keyed by page number (annotations, split/print overrides, undo) follows its page.
-    /// Order on disk, so a failure can't leave files and annotations out of step: the deleted files are set aside first (a locked file fails HERE, and the ones already moved are put back);
-    /// then the survivors are renamed in two steps; then the new pages are written; then everything is re-keyed; last, the set-aside files are deleted (best effort).
+    /// is the 0-based index of the existing page that becomes page k+1, or <see cref="PageArrangement.NewPage"/> for a new page: the image file <paramref name="newPageImages"/> names for that
+    /// slot (stood upright, saved as PNG — ver_0.24.1), else a white page with the job's page size (blank job) or the size and DPI of the nearest existing page before it (else after it).
+    /// Everything keyed by page number (annotations, split/print overrides, undo) follows its page.
+    /// Order on disk, so a failure can't leave files and annotations out of step: every NEW page is first written to a temporary file (an unreadable image fails HERE, before anything
+    /// existing is touched); then the deleted files are set aside (a locked file fails here, and what was already moved is put back); then the survivors are renamed in two steps; then the
+    /// prepared new pages are moved into place; then everything is re-keyed; last, the set-aside files are deleted (best effort).
     /// </summary>
-    public async Task ApplyPageArrangementAsync(IReadOnlyList<int> slots)
+    public async Task ApplyPageArrangementAsync(IReadOnlyList<int> slots, IReadOnlyDictionary<int, string>? newPageImages = null)
     {
         if (string.IsNullOrEmpty(_jobId) || IsBusy) return;
 
@@ -869,12 +871,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             await Task.Run(() =>
             {
-                // The size of each new page, worked out from the pages as they are now (before anything moves).
-                var newPageSizes = plan.NewPages.Select(n => blankInfo is { } info
-                    ? (info.WidthPx, info.HeightPx, info.Dpi)
-                    : PageSizeOf(NeighbourPage(slots, n.Slot) is int i ? oldPaths[i] : null)).ToList();
-
                 string stamp = Guid.NewGuid().ToString("N")[..8];
+
+                // (1) Every new page, prepared under a temporary name ("adding-…", not a page_* file, so never shown) before anything existing moves.
+                var prepared = new List<(string Temp, string FileName)>();
+                try
+                {
+                    foreach (var (slot, fileName) in plan.NewPages)
+                    {
+                        string temp = Path.Combine(jobFolder, $"adding-{stamp}-{fileName}");
+                        if (newPageImages is not null && newPageImages.TryGetValue(slot, out var imagePath))
+                            JobImageStore.WritePagePng(imagePath, temp);
+                        else
+                        {
+                            var (w, h, dpi) = blankInfo is { } info
+                                ? (info.WidthPx, info.HeightPx, info.Dpi)
+                                : PageSizeOf(NeighbourPage(slots, slot) is int i ? oldPaths[i] : null);
+                            BlankJobService.WriteBlankPage(temp, w, h, dpi);
+                        }
+                        prepared.Add((temp, fileName));
+                    }
+                }
+                catch
+                {
+                    foreach (var (temp, _) in prepared) try { File.Delete(temp); } catch { }
+                    throw;
+                }
+
+                // (2) The deleted pages, set aside.
                 var setAside = new List<(string Original, string Temp)>();
                 try
                 {
@@ -889,19 +913,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 {
                     foreach (var (original, temp) in setAside)
                         try { File.Move(temp, original); } catch { /* best effort: the page list is re-read from disk below */ }
+                    foreach (var (temp, _) in prepared) try { File.Delete(temp); } catch { }
                     throw;
                 }
 
+                // (3) The survivors renumbered, in two steps; (4) the new pages moved into place.
                 foreach (var (from, _) in plan.Renames)
                     File.Move(Path.Combine(jobFolder, from), Path.Combine(jobFolder, $"renumber-{stamp}-{from}"));
                 foreach (var (from, to) in plan.Renames)
                     File.Move(Path.Combine(jobFolder, $"renumber-{stamp}-{from}"), Path.Combine(jobFolder, to));
-
-                for (int n = 0; n < plan.NewPages.Count; n++)
-                {
-                    var (w, h, dpi) = newPageSizes[n];
-                    BlankJobService.WriteBlankPage(Path.Combine(jobFolder, plan.NewPages[n].FileName), w, h, dpi);
-                }
+                foreach (var (temp, fileName) in prepared)
+                    File.Move(temp, Path.Combine(jobFolder, fileName));
 
                 foreach (var (_, temp) in setAside)
                     try { File.Delete(temp); } catch { /* not a page_* file, so it is never shown; cleaned up with the job */ }

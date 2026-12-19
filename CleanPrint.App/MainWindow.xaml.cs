@@ -313,7 +313,7 @@ public partial class MainWindow : Window
         if (ViewModel.IsBusy || ViewModel.PageCount == 0) return;
         var dialog = new PageManagerWindow(ViewModel.PageFiles, ViewModel.CurrentPageIndex, ViewModel.CurrentJobId) { Owner = this };
         if (dialog.ShowDialog() == true)
-            await ViewModel.ApplyPageArrangementAsync(dialog.Slots);
+            await ViewModel.ApplyPageArrangementAsync(dialog.Slots, dialog.NewPageImages);
     }
 
     private void OpenImageButton_Click(object sender, RoutedEventArgs e)

@@ -64,6 +64,88 @@ public static class JobImageStore
         return WritePng(jobFolder, baseName, upright, dpi);
     }
 
+    // ---- Image files as PAGES (Page Manager, ver_0.24.1) ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The file extensions that can be inserted as pages (the same as Open Image(s) and drag-and-drop onto the main window).</summary>
+    public static readonly string[] PageImageExtensions = { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif" };
+
+    /// <summary>Why <paramref name="path"/> can't become a page (unreadable, too big), or null if it can. Reads the header only, so it is quick.</summary>
+    public static string? CheckPageImage(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+            if ((long)frame.PixelWidth * frame.PixelHeight > MaxPixels)
+                return $"{frame.PixelWidth:N0} × {frame.PixelHeight:N0} pixels is larger than the {MaxPixels / 1_000_000} megapixel limit";
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex is FileNotFoundException or DirectoryNotFoundException ? "not found" : "not a picture this app can read";
+        }
+    }
+
+    /// <summary>
+    /// Writes an image file as a job PAGE: always a PNG (like Open Image(s), so the page carries its DPI), stood upright if a camera recorded that it was held sideways (EXIF
+    /// orientation, as for pictures placed on a page). Written to a temp name and moved into place. Throws if it can't be read.
+    /// </summary>
+    public static void WritePagePng(string sourcePath, string destPath)
+    {
+        BitmapFrame frame;
+        using (var stream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+        if ((long)frame.PixelWidth * frame.PixelHeight > MaxPixels)
+            throw new InvalidOperationException($"{Path.GetFileName(sourcePath)} is larger than the {MaxPixels / 1_000_000} megapixel limit.");
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(Upright(frame, ReadExifOrientation(frame))));
+        string temp = destPath + ".tmp";
+        using (var output = File.Create(temp))
+            encoder.Save(output);
+        File.Move(temp, destPath, overwrite: true);
+    }
+
+    /// <summary>A small, upright copy of an image file for a thumbnail (decoded straight to about <paramref name="decodeHeight"/> px), frozen; null if it can't be read.</summary>
+    public static BitmapSource? LoadUprightThumbnail(string path, int decodeHeight)
+    {
+        try
+        {
+            int orientation;
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                orientation = ReadExifOrientation(BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0]);
+
+            var image = new BitmapImage();
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                image.DecodePixelHeight = decodeHeight;
+                image.StreamSource = stream;
+                image.EndInit();
+            }
+            var upright = Upright(image, orientation);
+            upright.Freeze();
+            return upright;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The image turned/mirrored the way its EXIF orientation says (1 = already upright: returned as it is).</summary>
+    private static BitmapSource Upright(BitmapSource source, int orientation)
+    {
+        var (rotate, mirrorFirst) = ImageGeometry.ExifUprightTransform(orientation);
+        if (rotate == 0 && !mirrorFirst) return source;
+        var transform = new TransformGroup();
+        if (mirrorFirst) transform.Children.Add(new ScaleTransform(-1, 1));
+        if (rotate != 0) transform.Children.Add(new RotateTransform(rotate));
+        return new TransformedBitmap(source, transform);
+    }
+
     /// <summary>Stores a picture that has no file — one pasted from the clipboard — as a PNG.</summary>
     public static ImportedImage ImportBitmap(string jobFolder, BitmapSource bitmap)
     {
