@@ -245,6 +245,50 @@ GeoPoint G(double x, double y) => new(x, y);
     C(PrintPageRange.Parse("1-999999999", 5).Count == 5 && PrintPageRange.Parse("-3-2", 5).Count == 0, "a huge typed range is clamped to the job at once");
 }
 
+// ======================= Page Manager: reorder, delete and add pages in one go =======================
+{
+    var names = new[] { "page_001.png", "page_002.png", "page_003.png", "page_004.png" };
+    var plan = PageArrangement.Build(names, new[] { 2, PageArrangement.NewPage, 0, 3 });
+    C(plan.DeletedIndices.SequenceEqual(new[] { 1 }) && plan.NewPages.SequenceEqual(new[] { (1, "page_002.png") }), "3, new, 1, 4: page 2 is deleted, the new page is page_002.png (3 digits like the job)");
+    C(plan.NewNumberOf(3) == 1 && plan.NewNumberOf(1) == 3 && plan.NewNumberOf(4) == 4 && plan.NewNumberOf(2) == null, "old 3 -> 1, old 1 -> 3, old 4 stays 4, old 2 gone");
+    C(plan.Renames.SequenceEqual(new[] { ("page_003.png", "page_001.png"), ("page_001.png", "page_003.png") }), "only the moved pages are renamed (a swap needs the two-step rename)");
+    C(!PageArrangement.Build(names, new[] { 0, 1, 2, 3 }).ChangesAnything, "the same order changes nothing");
+    C(PageArrangement.Validate(4, Array.Empty<int>()) != null && PageArrangement.Validate(4, new[] { 1, 1 }) != null && PageArrangement.Validate(4, new[] { 9 }) != null && PageArrangement.Validate(4, new[] { PageArrangement.NewPage }) == null,
+      "refused: no pages, a page twice, a page not in the job; allowed: only new pages");
+    C(PageArrangement.DigitWidth(new[] { "page_0001.jpg" }) == 4 && PageArrangement.DigitWidth(Array.Empty<string>()) == 4 && PageArrangement.DigitWidth(names) == 3, "digit width follows the job's first page");
+
+    // 3000 random arrangements of random jobs (3 or 4 digits, mixed png/jpg): carry the plan out on a simulated folder exactly as the App does, then check the folder.
+    var rnd = new Random(24); bool ok = true; string firstFailure = "";
+    for (int trial = 0; trial < 3000 && ok; trial++)
+    {
+        int n = rnd.Next(1, 10); int width = rnd.Next(3, 5);
+        var old = Enumerable.Range(1, n).Select(i => $"page_{i.ToString("D" + width)}.{(rnd.Next(3) == 0 ? "jpg" : "png")}").ToList();
+        var slots = Enumerable.Range(0, n).Where(_ => rnd.Next(4) != 0).OrderBy(_ => rnd.Next()).ToList();
+        int adds = rnd.Next(0, 3);
+        for (int a = 0; a < adds; a++) slots.Insert(rnd.Next(slots.Count + 1), PageArrangement.NewPage);
+        if (slots.Count == 0) slots.Add(PageArrangement.NewPage);
+
+        var p = PageArrangement.Build(old, slots);
+        var folder = old.ToDictionary(x => x, x => x);                                      // file name -> identity (original name, or "NEW k")
+        foreach (int d in p.DeletedIndices) { folder.Remove(old[d]); folder["deleting-" + old[d]] = old[d]; }
+        foreach (var (f, _) in p.Renames) { var id = folder[f]; folder.Remove(f); folder["renumber-" + f] = id; }
+        foreach (var (f, t) in p.Renames) { var id = folder["renumber-" + f]; folder.Remove("renumber-" + f); if (folder.ContainsKey(t)) ok = false; folder[t] = id; }
+        foreach (var (slot, name) in p.NewPages) { if (folder.ContainsKey(name)) ok = false; folder[name] = "NEW " + slot; }
+        foreach (var key in folder.Keys.Where(k => k.StartsWith("deleting-")).ToList()) folder.Remove(key);
+
+        var pages = folder.Where(kv => kv.Key.StartsWith("page_")).OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        if (pages.Count != slots.Count) ok = false;
+        for (int k = 0; ok && k < slots.Count; k++)
+        {
+            string expected = slots[k] == PageArrangement.NewPage ? "NEW " + k : old[slots[k]];
+            if (pages[k].Value != expected) ok = false;
+            if (slots[k] != PageArrangement.NewPage && p.NewNumberOf(slots[k] + 1) != k + 1) ok = false;
+        }
+        if (!ok) firstFailure = $"old [{string.Join(",", old)}] slots [{string.Join(",", slots)}]";
+    }
+    C(ok, $"3000 random reorder/delete/add plans carried out on a simulated folder: no collisions, the folder sorts into exactly the chosen order, annotations follow {firstFailure}");
+}
+
 //@@NEW-CHECKS@@
 
 Console.WriteLine($"\n{passes} passed, {fails} failed");

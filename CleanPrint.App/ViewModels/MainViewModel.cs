@@ -775,7 +775,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         // Null for every job except one made with New Blank Job — which is what switches the page controls (add / insert / delete) on.
         _blankJobInfo = BlankJobInfoService.Load(jobFolder);
         OnPropertyChanged(nameof(IsBlankJob));
-        OnPropertyChanged(nameof(CanDeletePage));
         OnPropertyChanged(nameof(ShowPageMenu));
 
         _effectSettingsDebounceCts?.Cancel(); // belt-and-braces: also cancel anything already pending from before this call
@@ -814,30 +813,52 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // =====================================================================================================================
     // Pages of a blank job: add, insert, delete
     // =====================================================================================================================
-    // Only a job made with New Blank Job (it has a blank-job.json) offers these. A captured or opened job's pages are what it was made from; a blank
-    // job's pages are ours to make and remove. A page is a file (page_0007.png), and these things are keyed by the page's NUMBER: its annotations, its
-    // per-page split override, its undo history. So adding or deleting a page renames the files AND moves each of those to the same new number, using the
-    // tested rules in PageRenumbering — otherwise page 3's shapes would end up on whatever page is now called 3.
+    // Page management (Page Manager, ver_0.24.0, any job). A page is a file (page_0007.png; page_007.png in a captured job), and these things are keyed by the
+    // page's NUMBER: its annotations, its per-page split and print overrides, its undo history. So reordering, adding or deleting pages renames the files AND
+    // moves each of those to the same new number, using the tested rules in PageArrangement / PageRenumbering — otherwise page 3's shapes would end up on
+    // whatever page is now called 3. A blank job's new pages take its own page size (blank-job.json); any other job's, the size of the page before them.
 
     private BlankJobInfo? _blankJobInfo;
 
-    /// <summary>True for a job made with New Blank Job: its pages can be added to and removed.</summary>
+    /// <summary>True for a job made with New Blank Job (a new page added to it takes the job's own paper size).</summary>
     public bool IsBlankJob => _blankJobInfo is not null;
 
-    /// <summary>ANY job with more than one page (ver_0.23.6; blank jobs only before): a job always keeps at least one.</summary>
-    public bool CanDeletePage => PageCount > 1;
+    /// <summary>The status bar's Page Manager button shows whenever a job is open (ver_0.24.0: reorder / delete / add blank pages in any job).</summary>
+    public bool ShowPageMenu => PageCount > 0;
 
-    /// <summary>The status bar's page menu shows for a blank job (add/insert/delete) or any job with pages to delete.</summary>
-    public bool ShowPageMenu => IsBlankJob || PageCount > 1;
+    /// <summary>The job's page files, in page order (for the Page Manager's thumbnails).</summary>
+    public IReadOnlyList<string> PageFiles => _pageFilePaths.ToList();
 
-    /// <summary>Adds a white page at the job's own page size: right after the page on screen, or at the end of the job. Then shows it.</summary>
-    public async Task AddBlankPageAsync(bool afterCurrent)
+    /// <summary>
+    /// Puts the job's pages into a new order, deleting the ones left out and adding new blank pages (<see cref="PageArrangement"/>, Core, tested by simulation): <paramref name="slots"/>[k]
+    /// is the 0-based index of the existing page that becomes page k+1, or <see cref="PageArrangement.NewPage"/> for a new white page. A new page has the job's page size (blank job) or the
+    /// size and DPI of the nearest existing page before it (else after it). Everything keyed by page number (annotations, split/print overrides, undo) follows its page.
+    /// Order on disk, so a failure can't leave files and annotations out of step: the deleted files are set aside first (a locked file fails HERE, and the ones already moved are put back);
+    /// then the survivors are renamed in two steps; then the new pages are written; then everything is re-keyed; last, the set-aside files are deleted (best effort).
+    /// </summary>
+    public async Task ApplyPageArrangementAsync(IReadOnlyList<int> slots)
     {
-        if (_blankJobInfo is not { } info || string.IsNullOrEmpty(_jobId) || IsBusy) return;
+        if (string.IsNullOrEmpty(_jobId) || IsBusy) return;
+
+        int count = _pageFilePaths.Count;
+        if (PageArrangement.Validate(count, slots) is { } problem)
+        {
+            StatusText = problem;
+            return;
+        }
+
+        var names = _pageFilePaths.Select(p => Path.GetFileName(p)).ToList();
+        var plan = PageArrangement.Build(names, slots);
+        if (!plan.ChangesAnything)
+        {
+            StatusText = "The pages are unchanged.";
+            return;
+        }
 
         string jobFolder = CleanPrintPaths.JobFolder(_jobId);
-        int count = _pageFilePaths.Count;
-        int newNumber = afterCurrent ? CurrentPageIndex + 2 : count + 1;
+        var oldPaths = _pageFilePaths.ToList();
+        var blankInfo = _blankJobInfo;
+        int oldCurrent = CurrentPageIndex;
 
         IsBusy = true;
         bool done = false;
@@ -848,72 +869,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             await Task.Run(() =>
             {
-                foreach (var (from, to) in PageRenumbering.PlanInsertRenames(count, newNumber))
-                    File.Move(Path.Combine(jobFolder, PageRenumbering.FileName(from)), Path.Combine(jobFolder, PageRenumbering.FileName(to)));
-                BlankJobService.WriteBlankPage(Path.Combine(jobFolder, PageRenumbering.FileName(newNumber)), info);
-            });
-            await ReKeyPagesAsync(page => PageRenumbering.AfterInsert(page, newNumber));
-            done = true;
-        }
-        catch (Exception ex)
-        {
-            StatusText = $"Could not add the page: {ex.Message}";
-        }
-        finally
-        {
-            RefreshPageListFromDisk(jobFolder);
-            IsBusy = false;
-        }
+                // The size of each new page, worked out from the pages as they are now (before anything moves).
+                var newPageSizes = plan.NewPages.Select(n => blankInfo is { } info
+                    ? (info.WidthPx, info.HeightPx, info.Dpi)
+                    : PageSizeOf(NeighbourPage(slots, n.Slot) is int i ? oldPaths[i] : null)).ToList();
 
-        // On success show the new page; after a failure just reload where we were, from what is on disk now.
-        await LoadPageAsync(done ? newNumber - 1 : Math.Min(CurrentPageIndex, _pageFilePaths.Count - 1));
-        if (done) StatusText = $"Added page {newNumber} ({info.PaperName}, {info.Dpi} DPI) — now {_pageFilePaths.Count} pages.";
-    }
-
-    /// <summary>
-    /// Deletes the page on screen, for good (the caller asks first), from ANY job. The pages after it move down one, with everything that belongs to them. Files are renamed by
-    /// NAME (PageRenumbering.PlanDeleteRenamesByName), keeping each file's own digit count and extension — a captured job's pages are page_001.png — in two steps (temporary
-    /// names first) so a rename can never land on a file that hasn't moved yet.
-    /// </summary>
-    public Task DeleteCurrentPageAsync() => DeletePagesAsync(new[] { CurrentPageIndex });
-
-    /// <summary>
-    /// Deletes several pages at once (0-based <paramref name="indices"/>; duplicates and out-of-range ones ignored), for good — the caller asks first. At least one page must remain.
-    /// Order on disk, so a failure can't leave files and annotations out of step: (1) each doomed file is renamed aside (a locked file fails HERE, and the ones already moved are put
-    /// back); (2) the survivors are renumbered in two steps; (3) annotations etc. are re-keyed; (4) the set-aside files are deleted (best effort — a leftover "deleting-…" file is not a page).
-    /// </summary>
-    public async Task DeletePagesAsync(IReadOnlyCollection<int> indices)
-    {
-        if (string.IsNullOrEmpty(_jobId) || IsBusy) return;
-
-        int count = _pageFilePaths.Count;
-        var doomed = indices.Where(i => i >= 0 && i < count).Distinct().OrderBy(i => i).ToList();
-        if (doomed.Count == 0) return;
-        if (doomed.Count >= count)
-        {
-            StatusText = "A job needs at least one page, so not every page can be deleted.";
-            return;
-        }
-
-        string jobFolder = CleanPrintPaths.JobFolder(_jobId);
-        var deletedNumbers = doomed.Select(i => i + 1).ToList();
-
-        IsBusy = true;
-        bool done = false;
-        try
-        {
-            var names = _pageFilePaths.Select(p => Path.GetFileName(p)).ToList();
-            await Task.Run(() =>
-            {
                 string stamp = Guid.NewGuid().ToString("N")[..8];
                 var setAside = new List<(string Original, string Temp)>();
                 try
                 {
-                    foreach (int i in doomed)
+                    foreach (int i in plan.DeletedIndices)
                     {
                         string temp = Path.Combine(jobFolder, $"deleting-{stamp}-{names[i]}");
-                        File.Move(_pageFilePaths[i], temp);
-                        setAside.Add((_pageFilePaths[i], temp));
+                        File.Move(oldPaths[i], temp);
+                        setAside.Add((oldPaths[i], temp));
                     }
                 }
                 catch
@@ -923,21 +892,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     throw;
                 }
 
-                var plan = PageRenumbering.PlanDeleteRenamesByName(names, doomed);
-                foreach (var (from, _) in plan)
+                foreach (var (from, _) in plan.Renames)
                     File.Move(Path.Combine(jobFolder, from), Path.Combine(jobFolder, $"renumber-{stamp}-{from}"));
-                foreach (var (from, to) in plan)
+                foreach (var (from, to) in plan.Renames)
                     File.Move(Path.Combine(jobFolder, $"renumber-{stamp}-{from}"), Path.Combine(jobFolder, to));
+
+                for (int n = 0; n < plan.NewPages.Count; n++)
+                {
+                    var (w, h, dpi) = newPageSizes[n];
+                    BlankJobService.WriteBlankPage(Path.Combine(jobFolder, plan.NewPages[n].FileName), w, h, dpi);
+                }
 
                 foreach (var (_, temp) in setAside)
                     try { File.Delete(temp); } catch { /* not a page_* file, so it is never shown; cleaned up with the job */ }
             });
-            await ReKeyPagesAsync(page => PageRenumbering.AfterDeleteMany(page, deletedNumbers));
+            await ReKeyPagesAsync(page => plan.NewNumberOf(page));
             done = true;
         }
         catch (Exception ex)
         {
-            StatusText = doomed.Count == 1 ? $"Could not delete the page: {ex.Message}" : $"Could not delete the pages: {ex.Message}";
+            StatusText = $"Could not change the pages: {ex.Message}";
         }
         finally
         {
@@ -945,12 +919,48 @@ public sealed class MainViewModel : INotifyPropertyChanged
             IsBusy = false;
         }
 
-        int current = Math.Min(CurrentPageIndex, _pageFilePaths.Count - 1);
-        await LoadPageAsync(done ? PageRenumbering.IndexToShowAfterDeleteMany(doomed, count) : Math.Max(0, current));
+        // Show the page that was on screen, where it is now; if it was deleted, the page that took the place of the first deleted one.
+        int show = done
+            ? (plan.NewNumberOf(oldCurrent + 1) is int moved ? moved - 1 : Math.Min(plan.DeletedIndices.DefaultIfEmpty(0).Min(), _pageFilePaths.Count - 1))
+            : Math.Min(oldCurrent, _pageFilePaths.Count - 1);
+        await LoadPageAsync(Math.Max(0, show));
+
         if (done)
-            StatusText = doomed.Count == 1
-                ? $"Deleted page {deletedNumbers[0]} — now {_pageFilePaths.Count} pages."
-                : $"Deleted {doomed.Count} pages ({PageListText(deletedNumbers)}) — now {_pageFilePaths.Count} pages.";
+        {
+            var parts = new List<string>();
+            if (plan.DeletedIndices.Count > 0) parts.Add($"deleted {PluralPages(plan.DeletedIndices.Count)} ({PageListText(plan.DeletedIndices.Select(i => i + 1))})");
+            if (plan.NewPages.Count > 0) parts.Add($"added {PluralPages(plan.NewPages.Count)}");
+            bool reordered = slots.Where(s => s != PageArrangement.NewPage).Zip(slots.Where(s => s != PageArrangement.NewPage).Skip(1)).Any(p => p.First > p.Second);
+            if (reordered) parts.Add("reordered");
+            StatusText = $"Pages {string.Join(", ", parts)} — now {_pageFilePaths.Count} pages.";
+        }
+    }
+
+    private static string PluralPages(int n) => n == 1 ? "1 page" : $"{n} pages";
+
+    /// <summary>The existing page nearest before slot <paramref name="slot"/> in the new order (else the nearest after it), whose size a new page copies; null if there is none.</summary>
+    private static int? NeighbourPage(IReadOnlyList<int> slots, int slot)
+    {
+        for (int k = slot - 1; k >= 0; k--) if (slots[k] != PageArrangement.NewPage) return slots[k];
+        for (int k = slot + 1; k < slots.Count; k++) if (slots[k] != PageArrangement.NewPage) return slots[k];
+        return null;
+    }
+
+    /// <summary>A page file's pixel size and DPI, read from its header only; A4 at 300 DPI if there is no page to copy or it can't be read.</summary>
+    private static (int Width, int Height, int Dpi) PageSizeOf(string? path)
+    {
+        if (path is not null)
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+                int dpi = (int)Math.Round(frame.DpiX);
+                return (frame.PixelWidth, frame.PixelHeight, dpi is >= 50 and <= 2400 ? dpi : 300);
+            }
+            catch { /* fall through to A4 */ }
+        }
+        return (2480, 3508, 300);
     }
 
     /// <summary>Page numbers as a short list with runs joined: 2, 4-6, 9.</summary>
@@ -1009,7 +1019,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(PageCount));
         OnPropertyChanged(nameof(PageCountDisplay));
         OnPropertyChanged(nameof(CurrentPageNumber));
-        OnPropertyChanged(nameof(CanDeletePage));
         OnPropertyChanged(nameof(ShowPageMenu));
         RaiseAllCanExecuteChanged();
 

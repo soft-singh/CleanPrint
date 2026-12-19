@@ -48,6 +48,10 @@ public static class BlankJobService
     public static void WriteBlankPage(string path, BlankJobInfo info) =>
         WriteWhitePage(path, info.WidthPx, info.HeightPx, info.Dpi, NewWhitePixels(info.WidthPx, info.HeightPx));
 
+    /// <summary>A white page of any size (the Page Manager's "Add Blank Page", for jobs that aren't blank jobs: the size of a neighbouring page).</summary>
+    public static void WriteBlankPage(string path, int widthPx, int heightPx, int dpi) =>
+        WriteWhitePage(path, widthPx, heightPx, dpi, NewWhitePixels(widthPx, heightPx));
+
     private static byte[] NewWhitePixels(int widthPx, int heightPx)
     {
         var pixels = new byte[(long)widthPx * heightPx];        // 8-bit grey: 1 byte a pixel, and white compresses to almost nothing

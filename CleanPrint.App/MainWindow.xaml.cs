@@ -307,61 +307,13 @@ public partial class MainWindow : Window
             ViewModel.LoadJob(jobFolder);
     }
 
-    /// <summary>The page menu (shown beside the page navigation for a blank job): add a page at the end, insert one after the current page, or delete the current page.</summary>
-    private void PageMenuButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>Page Manager (ver_0.24.0): thumbnails of every page to reorder, delete and add blank pages; nothing changes until Apply.</summary>
+    private async void PageMenuButton_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu
-        {
-            PlacementTarget = PageMenuButton,
-            Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
-        };
-        bool idle = !ViewModel.IsBusy;
-        if (ViewModel.IsBlankJob) // only a blank job's pages can be added; any job's page can be deleted
-        {
-            AddMenuItem(menu, "Add Page at End", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: false), idle);
-            AddMenuItem(menu, "Insert Page After This One", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: true), idle);
-            menu.Items.Add(new Separator());
-        }
-        AddMenuItem(menu, "Delete This Page…", DeleteCurrentPageWithConfirmation, idle && ViewModel.CanDeletePage);
-        AddMenuItem(menu, "Delete Pages…", DeletePagesWithConfirmation, idle && ViewModel.CanDeletePage);
-        menu.IsOpen = true;
-    }
-
-    private async void DeleteCurrentPageWithConfirmation()
-    {
-        var answer = MessageBox.Show(
-            $"Delete page {ViewModel.CurrentPageNumber} of {ViewModel.PageCount}?\n\nThe page and everything drawn on it will be removed from this job (the page file is deleted). This cannot be undone.",
-            "Delete Page", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer == MessageBoxResult.Yes)
-            await ViewModel.DeleteCurrentPageAsync();
-    }
-
-    /// <summary>Delete several pages: type them like a print range (2, 4-6), check the list, confirm. At least one page must stay.</summary>
-    private async void DeletePagesWithConfirmation()
-    {
-        int count = ViewModel.PageCount;
-        var dialog = new TextInputDialog("Delete Pages",
-            $"Pages to delete, e.g. 2, 4-6 (this job has {count} pages):", ViewModel.CurrentPageNumber.ToString()) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-
-        var indices = CleanPrint.Core.Models.PrintPageRange.Parse(dialog.InputText, count);
-        if (indices.Count == 0)
-        {
-            MessageBox.Show(this, $"\"{dialog.InputText}\" names no page of this job (pages 1-{count}).", "Delete Pages", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        if (indices.Count >= count)
-        {
-            MessageBox.Show(this, "That is every page. A job needs at least one page, so leave one out.", "Delete Pages", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        string list = MainViewModel.PageListText(indices.Select(i => i + 1));
-        var answer = MessageBox.Show(this,
-            $"Delete {(indices.Count == 1 ? "page" : $"{indices.Count} pages:")} {list} of {count}?\n\nThe pages and everything drawn on them will be removed from this job (the page files are deleted). This cannot be undone.",
-            "Delete Pages", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer == MessageBoxResult.Yes)
-            await ViewModel.DeletePagesAsync(indices);
+        if (ViewModel.IsBusy || ViewModel.PageCount == 0) return;
+        var dialog = new PageManagerWindow(ViewModel.PageFiles, ViewModel.CurrentPageIndex, ViewModel.CurrentJobId) { Owner = this };
+        if (dialog.ShowDialog() == true)
+            await ViewModel.ApplyPageArrangementAsync(dialog.Slots);
     }
 
     private void OpenImageButton_Click(object sender, RoutedEventArgs e)

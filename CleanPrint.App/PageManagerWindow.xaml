@@ -1,0 +1,102 @@
+<Window x:Class="CleanPrint.App.PageManagerWindow"
+        Icon="pack://application:,,,/Assets/CleanPrint.ico"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svc="clr-namespace:CleanPrint.App.Services"
+        svc:UiScaling.Mode="Snapshot"
+        Title="Pages" Width="860" Height="620" MinWidth="560" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource AppWindowBackgroundBrush}" Foreground="{DynamicResource AppWindowForegroundBrush}"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <!-- Page Manager (ver_0.24.0): every page of the job as a thumbnail. Select (click, Ctrl/Shift+click, Ctrl+A), drag to a new place, Move Earlier/Later, Delete, Add Blank Page.
+         Nothing changes on disk until Apply; Cancel throws the whole arrangement away. The result is a list of slots (PageArrangement, Core) applied by MainViewModel.ApplyPageArrangementAsync. -->
+    <Window.Resources>
+        <Style x:Key="PageTileItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <!-- The gap round a tile belongs to the tile (transparent, hit-testable), so a drop between two tiles still lands on one of them. -->
+                        <Grid Background="Transparent">
+                            <Border x:Name="Tile" Margin="6" Padding="6" CornerRadius="4" BorderThickness="2" BorderBrush="Transparent" Background="Transparent">
+                                <ContentPresenter/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ThemeHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ThemeSelectionBrush}"/>
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="14">
+        <!-- Tools -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button x:Name="MoveEarlierButton" Content="Move Earlier" Click="MoveEarlier_Click" Padding="12,4" Margin="0,0,6,0" ToolTip="Move the selected pages one place towards the start (Ctrl+Left)."/>
+            <Button x:Name="MoveLaterButton" Content="Move Later" Click="MoveLater_Click" Padding="12,4" Margin="0,0,16,0" ToolTip="Move the selected pages one place towards the end (Ctrl+Right)."/>
+            <Button x:Name="AddBlankButton" Content="Add Blank Page" Click="AddBlank_Click" Padding="12,4" Margin="0,0,6,0"
+                    ToolTip="Add a white page after the selected pages (at the end if none is selected), the size of the page before it."/>
+            <Button x:Name="DeleteButton" Content="Delete" Click="Delete_Click" Padding="12,4" Margin="0,0,16,0" ToolTip="Remove the selected pages (Delete). A job keeps at least one page."/>
+            <Button x:Name="ResetButton" Content="Reset" Click="Reset_Click" Padding="12,4" ToolTip="Back to the pages as they are now: undo every change made in this window."/>
+        </WrapPanel>
+
+        <!-- Summary + Apply / Cancel -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ApplyButton" Content="Apply" Click="Apply_Click" Padding="18,4" Margin="0,0,8,0" IsDefault="True"/>
+                <Button Content="Cancel" Click="Cancel_Click" Padding="14,4" IsCancel="True"/>
+            </StackPanel>
+            <TextBlock x:Name="SummaryText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeSubTextBrush}"
+                       Text="Drag pages to reorder them. Ctrl+click or Shift+click to select several."/>
+        </DockPanel>
+
+        <ListBox x:Name="PageList" SelectionMode="Extended" AllowDrop="True"
+                 Background="{DynamicResource ThemePageBrush}" BorderBrush="{DynamicResource ThemeInputBorderBrush}" BorderThickness="1"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ItemContainerStyle="{StaticResource PageTileItem}"
+                 SelectionChanged="PageList_SelectionChanged"
+                 PreviewMouseLeftButtonDown="PageList_PreviewMouseLeftButtonDown"
+                 PreviewMouseMove="PageList_PreviewMouseMove"
+                 PreviewMouseLeftButtonUp="PageList_PreviewMouseLeftButtonUp"
+                 DragOver="PageList_DragOver" DragLeave="PageList_DragLeave" Drop="PageList_Drop">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Width="130">
+                        <Grid Width="130" Height="160">
+                            <!-- The drop marker: a bar on the left edge of the page a drag would land in front of (right edge for "after the last page"). -->
+                            <Rectangle Width="4" HorizontalAlignment="Left" Margin="-8,0,0,0" Fill="{DynamicResource ThemeAccentBrush}"
+                                       Visibility="{Binding DropBeforeVisibility}"/>
+                            <Rectangle Width="4" HorizontalAlignment="Right" Margin="0,0,-8,0" Fill="{DynamicResource ThemeAccentBrush}"
+                                       Visibility="{Binding DropAfterVisibility}"/>
+                            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="White" BorderBrush="{DynamicResource ThemeInputBorderBrush}" BorderThickness="1">
+                                <Grid>
+                                    <Image Source="{Binding Thumbnail}" MaxWidth="128" MaxHeight="158" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <!-- A new page (or a page whose thumbnail is still loading) shows a white sheet of the right shape. -->
+                                    <Rectangle Width="{Binding PlaceholderWidth}" Height="{Binding PlaceholderHeight}" Fill="White"
+                                               Visibility="{Binding PlaceholderVisibility}"/>
+                                    <TextBlock Text="NEW" Foreground="#888888" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding NewLabelVisibility}"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" Margin="0,4,0,0" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Caption}" HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource ThemeSubTextBrush}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

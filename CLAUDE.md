@@ -109,7 +109,7 @@ before the person actually runs the app.
   arithmetic in Core `BlankPageSizes`, tested; ceiling 50 megapixels a page) -> `BlankJobService.CreateJob` writes `Jobs/Blank-<paper>-<timestamp>/page_NNNN.png` (white, 8-bit
   grey), `capture-info.json` (DPI), `blank-job.json` (`BlankJobInfo`: paper, orientation, pixel size, DPI — its presence is what makes a job "blank") and a `job-state.json` with
   every effect OFF (auto-crop on an empty page could shrink it) -> `LoadJob`.
-- A blank job gets the page menu beside the status-bar page navigation: add at end / insert after this page / delete this page. Since ver_0.23.6 ANY job with 2+ pages gets the menu with Delete only (`ShowPageMenu`).
+- Pages are managed in the Page Manager (ver_0.24.0, any job; see below). A new page in a blank job takes the job's paper size.
   Adding or deleting renames the page files AND re-keys everything keyed by page number — annotations (`JobAnnotationSettings.Pages`), split overrides (`_pageOverrides`, by index),
   undo history (`_histories`, key `jobId|page|variant`) — using `PageRenumbering` (Core), whose rename plans are collision-safe and tested by simulation. Anything new that is keyed
   by page number or index MUST be added to `MainViewModel.ReKeyPagesAsync`.
@@ -323,3 +323,12 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
   `MainViewModel.DeletePagesAsync(indices)` (DeleteCurrentPageAsync = one index): doomed files renamed aside first (rolled back if one is locked), survivors renumbered two-step
   (`PlanDeleteRenamesByName(names, indices)`), re-keyed with `PageRenumbering.AfterDeleteMany`, then the set-aside files deleted. Tested over all 254 subsets of an 8-page job.
 - `PrintPageRange.Parse` clamps a typed range to the job before looping (a "1-999999999" typo no longer loops a billion times).
+
+## ver_0.24.0 — Page Manager
+- The status-bar button by the page navigation (icon `IconPageMenu`, now MDI file-document-multiple-outline; the old plus-box read as "add") opens `PageManagerWindow` for ANY job: thumbnails
+  (decoded at 240 px, FileShare.Delete), Extended selection, drag to reorder (drop marker; a press on an already-selected tile keeps the multi-selection), Move Earlier/Later (Ctrl+Left/Right),
+  Delete (key Delete; never all pages), Add Blank Page (after the selection / at the end), Reset. Nothing changes until Apply (asks once if pages are deleted); Cancel discards.
+- Result = slots (`PageArrangement`, Core): slot k = original index or `NewPage`. `MainViewModel.ApplyPageArrangementAsync`: saves the current page's annotations, sets deleted files aside (rolled back
+  if one is locked), renames two-step, writes new white pages (blank job: its size; else the size/DPI of the nearest page before it, `PageSizeOf`), re-keys via `Plan.NewNumberOf`, deletes the set-aside files.
+  Names keep each file's digit count; new pages use the job's (`DigitWidth`). Tested: 3000 random reorder/delete/add plans run on a simulated folder.
+- Removed: the page context menu, `AddBlankPageAsync`, `DeletePagesAsync`/`DeleteCurrentPageAsync`, the "Delete Pages…" range dialog (all replaced by the window).
