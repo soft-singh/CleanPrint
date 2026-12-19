@@ -311,7 +311,7 @@ public partial class MainWindow : Window
     private async void PageMenuButton_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.IsBusy || ViewModel.PageCount == 0) return;
-        var dialog = new PageManagerWindow(ViewModel.PageFiles, ViewModel.CurrentPageIndex, ViewModel.CurrentJobId) { Owner = this };
+        var dialog = new PageManagerWindow(ViewModel.PageFiles, ViewModel.CurrentPageIndex, ViewModel.CurrentJobId, ViewModel.AnnotateThumbnailAsync) { Owner = this };
         if (dialog.ShowDialog() == true)
             await ViewModel.ApplyPageArrangementAsync(dialog.Slots, dialog.NewPageImages);
     }

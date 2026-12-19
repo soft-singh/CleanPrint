@@ -20,7 +20,8 @@ public static class PngPageLoader
     /// and correctly embeds DPI) fall back to the file's own metadata as before.</param>
     public static CapturedPage Load(string pngPath, int pageNumber, string jobId, int? overrideDpi = null)
     {
-        using var stream = File.OpenRead(pngPath);
+        // FileShare.Delete: a page read in the background (the Page Manager's thumbnails) must not stop the file being renamed.
+        using var stream = new FileStream(pngPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         var frame = decoder.Frames[0];
 
@@ -42,5 +43,14 @@ public static class PngPageLoader
             PixelData = buffer,
             SourceJobId = jobId,
         };
+    }
+
+    /// <summary>The page's width in pixels and its DPI (as <see cref="Load"/> would report it), from the file's header only.</summary>
+    public static (int Width, int Dpi) ReadSize(string pngPath, int? overrideDpi = null)
+    {
+        using var stream = new FileStream(pngPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+        int dpi = overrideDpi ?? (frame.DpiX > 0 ? (int)Math.Round(frame.DpiX) : 96);
+        return (frame.PixelWidth, dpi);
     }
 }

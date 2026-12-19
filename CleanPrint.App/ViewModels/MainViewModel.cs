@@ -985,6 +985,82 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return (2480, 3508, 300);
     }
 
+    /// <summary>For the Page Manager: the page's thumbnail with what is drawn on it in the view on screen now (Before or After), the way the page preview shows it —
+    /// shapes, curves, text and pictures, whether or not they are included in print; Freeze/Hide bands are editing aids and are left out. The current page uses what is on
+    /// screen (it may not be saved yet). The thumbnail stays the plain page file: annotations of the After view are measured from the AUTO-CROPPED page, so they are moved by
+    /// where that crop starts (found the way LoadPageAsync finds it — only for pages that have something to draw). Null when there is nothing to draw or it fails (the
+    /// caller keeps the plain thumbnail). Call on the UI thread.</summary>
+    public async Task<BitmapSource?> AnnotateThumbnailAsync(int index, BitmapSource thumbnail)
+    {
+        if (index < 0 || index >= _pageFilePaths.Count || thumbnail.PixelWidth <= 0 || thumbnail.PixelHeight <= 0) return null;
+        int pageNumber = index + 1;
+        var variant = ShowBefore ? ImageVariant.Raw : ImageVariant.Cleaned;
+        IEnumerable<PolygonAnnotation> all = index == CurrentPageIndex
+            ? Polygons.Where(p => !ReferenceEquals(p, _drawingPolygon)).Select(AnnotationFromPolygon)
+            : _jobAnnotationSettings.Pages.TryGetValue(pageNumber, out var variants) && variants.TryGetValue(variant, out var saved)
+                ? saved.Polygons
+                : Enumerable.Empty<PolygonAnnotation>();
+        var toDraw = all
+            .Where(p => p.Purpose == PolygonPurpose.None
+                        && (p.Kind == ShapeKind.Text ? p.Vertices.Count >= 1 && !string.IsNullOrEmpty(p.Text)
+                            : p.Kind == ShapeKind.Image ? p.Vertices.Count >= 1 && !string.IsNullOrEmpty(p.ImageFile)
+                            : p.Vertices.Count >= 2))
+            .ToList();
+        if (toDraw.Count == 0) return null;
+
+        // Everything read from shared state is taken now, before the first await.
+        string path = _pageFilePaths[index];
+        string jobId = _jobId;
+        int? dpiOverride = _capturedDpiOverride;
+        var effects = EffectSettings.Clone();
+        try
+        {
+            int fullWidth, dpi;
+            var origin = new GeoPoint(0, 0);
+            if (variant == ImageVariant.Cleaned && effects.AutoCropEnabled)
+            {
+                var raw = await Task.Run(() => PngPageLoader.Load(path, pageNumber, jobId, dpiOverride));
+                (fullWidth, dpi) = (raw.Width, raw.Dpi);
+                origin = await AutoCropOriginAsync(raw, effects);
+            }
+            else
+            {
+                (fullWidth, dpi) = await Task.Run(() => PngPageLoader.ReadSize(path, dpiOverride));
+            }
+            if (fullWidth <= 0 || dpi <= 0) return null;
+
+            // Annotation units are 96ths of an inch of the page; the thumbnail has thumbnail.PixelWidth pixels across the page's fullWidth.
+            double pixelsPerDiu = (double)thumbnail.PixelWidth / fullWidth * dpi / 96.0;
+            double dx = origin.X * 96.0 / dpi, dy = origin.Y * 96.0 / dpi;
+            if (dx != 0 || dy != 0)
+                toDraw = toDraw.Select(a => ShiftedCopy(a, dx, dy)).ToList();
+
+            var bgra = new FormatConvertedBitmap(thumbnail, PixelFormats.Bgra32, null, 0);
+            int w = bgra.PixelWidth, h = bgra.PixelHeight;
+            var pixels = new byte[w * h * 4];
+            bgra.CopyPixels(pixels, w * 4, 0);
+            var small = new CapturedPage { PageNumber = pageNumber, Width = w, Height = h, Dpi = 96, PixelData = pixels, SourceJobId = jobId };
+            var drawn = DrawAnnotationsOntoPage(small, toDraw, pixelsPerDiu);
+            // Same DPI as the plain thumbnail, so the tile shows it at the same size.
+            var result = BitmapSource.Create(drawn.Width, drawn.Height, thumbnail.DpiX, thumbnail.DpiY, PixelFormats.Bgra32, null, drawn.PixelData, drawn.Width * 4);
+            result.Freeze();
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not draw the annotations onto the thumbnail of page {Page}.", pageNumber);
+            return null;
+        }
+    }
+
+    /// <summary>A copy of an annotation with every point moved by (dx, dy) page units (the original is not touched).</summary>
+    private static PolygonAnnotation ShiftedCopy(PolygonAnnotation a, double dx, double dy)
+    {
+        var copy = JsonSerializer.Deserialize<PolygonAnnotation>(JsonSerializer.Serialize(a))!;
+        foreach (var v in copy.Vertices) { v.X += dx; v.Y += dy; }
+        return copy;
+    }
+
     /// <summary>Page numbers as a short list with runs joined: 2, 4-6, 9.</summary>
     public static string PageListText(IEnumerable<int> pageNumbers)
     {
@@ -5211,7 +5287,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
                             : p.Vertices.Count >= 2))
             .ToList();
         if (toDraw.Count == 0) return page;
+        return DrawAnnotationsOntoPage(page, toDraw, page.Dpi / 96.0);
+    }
 
+    /// <summary>The drawing half of <see cref="DrawIncludedPolygonsOntoPage"/>: draws the given annotations (already chosen, in stacking order) onto a copy of the page,
+    /// <paramref name="pixelsPerDiu"/> page pixels to one annotation unit. Print passes page.Dpi / 96; the Page Manager's thumbnails pass their own (much smaller) scale.
+    /// Runs on the UI thread (text is rasterized with WPF).</summary>
+    private CapturedPage DrawAnnotationsOntoPage(CapturedPage page, List<PolygonAnnotation> toDraw, double pixelsPerDiu)
+    {
         // PolygonPoint's own vertices are stored in WPF DIU (96-DPI-based device-independent
         // units, matching PreviewImage.Width/Height) — NOT raw pixels. CapturedPage.PixelData is
         // raw pixels at the page's actual DPI (e.g. 600). Without this conversion, vertex
@@ -5221,8 +5304,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         // this method and expanding its crop box to include whatever it just drew, is exactly what
         // caused the polygon to show up tiny, in the wrong place, with extra whitespace added
         // above the real content to accommodate it.
-        double pixelsPerDiu = page.Dpi / 96.0;
-
         using var mat = new OpenCvSharp.Mat(page.Height, page.Width, OpenCvSharp.MatType.CV_8UC4);
         System.Runtime.InteropServices.Marshal.Copy(page.PixelData, 0, mat.Data, page.PixelData.Length);
 

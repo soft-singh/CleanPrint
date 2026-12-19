@@ -29,6 +29,7 @@ public partial class PageManagerWindow : Window
     private readonly Dictionary<int, BitmapSource?> _thumbnails = new();   // by ORIGINAL index; survives Reset
     private Point? _dragStart;
     private bool _closed;
+    private readonly Func<int, BitmapSource, Task<BitmapSource?>>? _annotate;
     private PageTile? _dropMarked;
 
     /// <summary>The arrangement chosen (set when the dialog returns true): slot k = the original 0-based index that becomes page k+1, or PageArrangement.NewPage.</summary>
@@ -37,10 +38,13 @@ public partial class PageManagerWindow : Window
     /// <summary>For the new pages that come from image files: slot -> the file (the other new pages are blank).</summary>
     public IReadOnlyDictionary<int, string> NewPageImages { get; private set; } = new Dictionary<int, string>();
 
-    public PageManagerWindow(IReadOnlyList<string> pageFiles, int currentIndex, string jobName)
+    /// <param name="annotate">Draws what is on a page onto its plain thumbnail (original index, thumbnail -> the drawn copy, or null to keep the plain one). Optional.</param>
+    public PageManagerWindow(IReadOnlyList<string> pageFiles, int currentIndex, string jobName,
+        Func<int, BitmapSource, Task<BitmapSource?>>? annotate = null)
     {
         InitializeComponent();
         _pageFiles = pageFiles;
+        _annotate = annotate;
         Title = string.IsNullOrEmpty(jobName) ? "Pages" : $"Pages — {jobName}";
         PageList.ItemsSource = _tiles;
         Reset();
@@ -85,6 +89,18 @@ public partial class PageManagerWindow : Window
             BitmapSource? thumb = await Task.Run(() => LoadThumbnail(path));
             _thumbnails[i] = thumb;
             foreach (var tile in _tiles.Where(t => t.OriginalIndex == i)) tile.Thumbnail = thumb;
+        }
+
+        // Then, page by page, the drawings on top (all plain thumbnails first, so the window fills quickly; a page with nothing drawn keeps its plain one).
+        if (_annotate is null) return;
+        for (int i = 0; i < _pageFiles.Count; i++)
+        {
+            if (_closed) return;
+            if (_thumbnails.GetValueOrDefault(i) is not { } plain) continue;
+            var drawn = await _annotate(i, plain);
+            if (drawn is null || _closed) continue;
+            _thumbnails[i] = drawn;
+            foreach (var tile in _tiles.Where(t => t.OriginalIndex == i)) tile.Thumbnail = drawn;
         }
     }
 

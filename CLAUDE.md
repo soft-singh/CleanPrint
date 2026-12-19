@@ -337,3 +337,9 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Page Manager "Insert Images…" (and dropping image files from Explorer onto the page list, at the drop point): each file becomes a new page, stood upright by its EXIF orientation and saved
   as PNG (`JobImageStore.WritePagePng`; header check first, `CheckPageImage`, 120 MP limit; thumbnails `LoadUprightThumbnail`). The window returns `NewPageImages` (slot -> file) with `Slots`.
 - `ApplyPageArrangementAsync(slots, newPageImages)` now PREPARES every new page (image or blank) as an `adding-…` temp file before touching any existing file, so an unreadable image changes nothing.
+
+## ver_0.24.2
+- Page Manager thumbnails show what is drawn on each page (shapes, curves, text, pictures; not Freeze/Hide bands), for the view on screen (Before/After). Plain thumbnails load first, then
+  `MainViewModel.AnnotateThumbnailAsync(index, thumb)` draws over them with `DrawAnnotationsOntoPage` (the drawing half of `DrawIncludedPolygonsOntoPage`, at the thumbnail's own pixels-per-unit).
+  The current page uses the on-screen `Polygons`. After-view annotations are shifted by the auto-crop origin (`AutoCropOriginAsync`; only for pages with drawings). `PngPageLoader` now opens files
+  with FileShare.ReadWrite|Delete (a background read must not block Apply's renames) and has `ReadSize`.
