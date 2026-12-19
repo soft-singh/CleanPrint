@@ -109,7 +109,7 @@ before the person actually runs the app.
   arithmetic in Core `BlankPageSizes`, tested; ceiling 50 megapixels a page) -> `BlankJobService.CreateJob` writes `Jobs/Blank-<paper>-<timestamp>/page_NNNN.png` (white, 8-bit
   grey), `capture-info.json` (DPI), `blank-job.json` (`BlankJobInfo`: paper, orientation, pixel size, DPI — its presence is what makes a job "blank") and a `job-state.json` with
   every effect OFF (auto-crop on an empty page could shrink it) -> `LoadJob`.
-- A blank job (and only a blank job, `MainViewModel.IsBlankJob`) gets the page menu beside the status-bar page navigation: add at end / insert after this page / delete this page.
+- A blank job gets the page menu beside the status-bar page navigation: add at end / insert after this page / delete this page. Since ver_0.23.6 ANY job with 2+ pages gets the menu with Delete only (`ShowPageMenu`).
   Adding or deleting renames the page files AND re-keys everything keyed by page number — annotations (`JobAnnotationSettings.Pages`), split overrides (`_pageOverrides`, by index),
   undo history (`_histories`, key `jobId|page|variant`) — using `PageRenumbering` (Core), whose rename plans are collision-safe and tested by simulation. Anything new that is keyed
   by page number or index MUST be added to `MainViewModel.ReKeyPagesAsync`.
@@ -312,3 +312,8 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - Light themes a little more colourful: header/tab, toolbars, window, borders and preview background go through `ColourMath.Saturate(c, ThemeCatalog.TintSaturation = 1.8)` in `ThemeCatalog.Light`
   (chroma x1.8 about the colour's own grey; lightness unchanged; the listed hex values are the CMS originals). Icons take more of the accent (`IconAccentShare` 0.35 -> 0.50).
   Classic, Dark and Darker are neutral greys by design and unchanged.
+
+## ver_0.23.6
+- Delete This Page works in ANY multi-page job (captured, opened images, blank): page menu shown by `ShowPageMenu` (blank job or 2+ pages); Add/Insert stay blank-only.
+- Files are renamed by NAME (`PageRenumbering.PlanDeleteRenamesByName`, tested): each keeps its digit count and extension (the Watcher writes `page_001.png`, 3 digits; App/blank jobs `page_0001`), two-step via
+  temporary names. The old number-based `PlanDeleteRenames` wrote 4-digit names, which would have sorted before a captured job's 3-digit ones. Per-page state re-keyed by `ReKeyPagesAsync` as before.

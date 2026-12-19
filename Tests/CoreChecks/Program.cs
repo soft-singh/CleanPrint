@@ -192,6 +192,31 @@ GeoPoint G(double x, double y) => new(x, y);
     C(ThemeCatalog.Find("Modern").Create().Selection != "#A9CBEE", "Modern's highlight is no longer the pale #A9CBEE");
 }
 
+// ======================= deleting a page from ANY job: rename by name, keeping each file's digit count =======================
+{
+    var captured = new[] { "page_001.png", "page_002.png", "page_003.png", "page_004.png" };
+    var plan = PageRenumbering.PlanDeleteRenamesByName(captured, 1);
+    C(plan.SequenceEqual(new[] { ("page_003.png", "page_002.png"), ("page_004.png", "page_003.png") }), "captured job (3 digits): deleting page 2 moves 3->2 and 4->3, still 3 digits");
+    var opened = new[] { "page_0001.jpg", "page_0002.png", "page_0003.jpg" };
+    C(PageRenumbering.PlanDeleteRenamesByName(opened, 0).SequenceEqual(new[] { ("page_0002.png", "page_0001.png"), ("page_0003.jpg", "page_0002.jpg") }), "mixed extensions keep their own extension");
+    C(PageRenumbering.PlanDeleteRenamesByName(captured, 3).Count == 0, "deleting the last page renames nothing");
+    C(PageRenumbering.RenumberedName("scan.png", 7) == "page_0007.png" && PageRenumbering.RenumberedName("page_12345.png", 2) == "page_00002.png", "odd names become page_NNNN; long numbers keep their width");
+    // Simulate: delete each page of a 12-page 3-digit job with the two-step rename; the result must be 11 names, sorted by name = in page order, contiguous, same digit count.
+    bool allOk = true;
+    for (int del = 0; del < 12; del++)
+    {
+        var names = Enumerable.Range(1, 12).Select(n => $"page_{n:D3}.png").ToList();
+        var survivors = names.Where((_, i) => i != del).ToList();
+        var files = new HashSet<string>(survivors);
+        var steps = PageRenumbering.PlanDeleteRenamesByName(names, del);
+        foreach (var (f, _) in steps) { files.Remove(f); files.Add("tmp_" + f); }
+        foreach (var (f, t) in steps) { files.Remove("tmp_" + f); if (!files.Add(t)) allOk = false; }
+        var sorted = files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        if (!sorted.SequenceEqual(Enumerable.Range(1, 11).Select(n => $"page_{n:D3}.png"))) allOk = false;
+    }
+    C(allOk, "deleting any page of a 12-page captured job leaves page_001..page_011, no collisions, sorted in page order");
+}
+
 //@@NEW-CHECKS@@
 
 Console.WriteLine($"\n{passes} passed, {fails} failed");

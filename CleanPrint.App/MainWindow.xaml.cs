@@ -316,9 +316,12 @@ public partial class MainWindow : Window
             Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
         };
         bool idle = !ViewModel.IsBusy;
-        AddMenuItem(menu, "Add Page at End", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: false), idle);
-        AddMenuItem(menu, "Insert Page After This One", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: true), idle);
-        menu.Items.Add(new Separator());
+        if (ViewModel.IsBlankJob) // only a blank job's pages can be added; any job's page can be deleted
+        {
+            AddMenuItem(menu, "Add Page at End", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: false), idle);
+            AddMenuItem(menu, "Insert Page After This One", () => _ = ViewModel.AddBlankPageAsync(afterCurrent: true), idle);
+            menu.Items.Add(new Separator());
+        }
         AddMenuItem(menu, "Delete This Page…", DeleteCurrentPageWithConfirmation, idle && ViewModel.CanDeletePage);
         menu.IsOpen = true;
     }
@@ -326,7 +329,7 @@ public partial class MainWindow : Window
     private async void DeleteCurrentPageWithConfirmation()
     {
         var answer = MessageBox.Show(
-            $"Delete page {ViewModel.CurrentPageNumber} of {ViewModel.PageCount}?\n\nThe page and everything drawn on it will be removed. This cannot be undone.",
+            $"Delete page {ViewModel.CurrentPageNumber} of {ViewModel.PageCount}?\n\nThe page and everything drawn on it will be removed from this job (the page file is deleted). This cannot be undone.",
             "Delete Page", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer == MessageBoxResult.Yes)
             await ViewModel.DeleteCurrentPageAsync();

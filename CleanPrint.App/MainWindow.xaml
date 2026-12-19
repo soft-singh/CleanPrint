@@ -1039,10 +1039,10 @@
                             Command="{Binding LastPageCommand}" ToolTip="Last page">
                         <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPageLast}" Width="12" Height="12"/>
                     </Button>
-                    <!-- Only a blank job's pages can be added to or removed (see MainViewModel.IsBlankJob). -->
+                    <!-- Page menu: a blank job can add/insert pages (MainViewModel.IsBlankJob); ANY job with more than one page can delete the page on screen (ver_0.23.6). -->
                     <Button x:Name="PageMenuButton" Style="{StaticResource FlatIconButton}" Width="26" Height="24" Margin="8,0,0,0"
-                            Click="PageMenuButton_Click" Visibility="{Binding IsBlankJob, Converter={StaticResource BoolToVisibility}}"
-                            ToolTip="Pages: add a page at the end, insert one after this page, or delete this page.">
+                            Click="PageMenuButton_Click" Visibility="{Binding ShowPageMenu, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Pages: delete this page (blank jobs: also add a page at the end or insert one after this page).">
                         <Path Style="{StaticResource IconPath}" Data="{StaticResource IconPageMenu}" Width="14" Height="14"/>
                     </Button>
                 </StackPanel>

@@ -56,6 +56,37 @@ public static class PageRenumbering
         return plan;
     }
 
+    /// <summary>
+    /// The renames that close the gap after deleting the page at <paramref name="deletedIndex"/> (0-based) from a job whose page files are <paramref name="orderedFileNames"/> (bare names,
+    /// in page order) — for ANY job, not only a blank one (ver_0.23.6). Each later file takes the number of its NEW position (index + 1) but keeps its own spelling: a captured job's
+    /// page_007.png (three digits, from the Watcher) becomes page_006.png, an opened page_0003.jpg becomes page_0002.jpg. Keeping the digit count matters: the page list is sorted by
+    /// name, and page_0002 would sort before page_001. A name that isn't page_&lt;digits&gt;.ext is renumbered as page_NNNN with its extension. Files before the deleted one are untouched.
+    /// The caller should rename in two steps (each to a temporary name, then to its target) so no target can collide with a file not yet moved.
+    /// </summary>
+    public static List<(string From, string To)> PlanDeleteRenamesByName(IReadOnlyList<string> orderedFileNames, int deletedIndex)
+    {
+        var plan = new List<(string, string)>();
+        for (int i = deletedIndex + 1; i < orderedFileNames.Count; i++)
+        {
+            string from = orderedFileNames[i];
+            string to = RenumberedName(from, i); // new position i-1, so page number i
+            if (!string.Equals(from, to, StringComparison.Ordinal)) plan.Add((from, to));
+        }
+        return plan;
+    }
+
+    /// <summary>The file name <paramref name="fileName"/> would have as page <paramref name="newPageNumber"/>, keeping its digit count (at least) and extension.</summary>
+    public static string RenumberedName(string fileName, int newPageNumber)
+    {
+        int dot = fileName.LastIndexOf('.');
+        string ext = dot >= 0 ? fileName[dot..] : "";
+        string stem = dot >= 0 ? fileName[..dot] : fileName;
+        int width = 4;
+        if (stem.StartsWith("page_", StringComparison.OrdinalIgnoreCase) && stem.Length > 5 && stem[5..].All(char.IsDigit))
+            width = stem.Length - 5;
+        return "page_" + newPageNumber.ToString("D" + width) + ext;
+    }
+
     /// <summary>The page to show after deleting <paramref name="deletedIndex"/> (0-based) from a job that had <paramref name="oldPageCount"/> pages: the page that took its place,
     /// or the new last page if the last one was deleted.</summary>
     public static int IndexToShowAfterDelete(int deletedIndex, int oldPageCount) =>

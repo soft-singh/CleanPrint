@@ -776,6 +776,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _blankJobInfo = BlankJobInfoService.Load(jobFolder);
         OnPropertyChanged(nameof(IsBlankJob));
         OnPropertyChanged(nameof(CanDeletePage));
+        OnPropertyChanged(nameof(ShowPageMenu));
 
         _effectSettingsDebounceCts?.Cancel(); // belt-and-braces: also cancel anything already pending from before this call
         var existingState = JobViewStateService.Load(jobFolder);
@@ -823,8 +824,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>True for a job made with New Blank Job: its pages can be added to and removed.</summary>
     public bool IsBlankJob => _blankJobInfo is not null;
 
-    /// <summary>A blank job with more than one page: a job always keeps at least one.</summary>
-    public bool CanDeletePage => IsBlankJob && PageCount > 1;
+    /// <summary>ANY job with more than one page (ver_0.23.6; blank jobs only before): a job always keeps at least one.</summary>
+    public bool CanDeletePage => PageCount > 1;
+
+    /// <summary>The status bar's page menu shows for a blank job (add/insert/delete) or any job with pages to delete.</summary>
+    public bool ShowPageMenu => IsBlankJob || PageCount > 1;
 
     /// <summary>Adds a white page at the job's own page size: right after the page on screen, or at the end of the job. Then shows it.</summary>
     public async Task AddBlankPageAsync(bool afterCurrent)
@@ -866,10 +870,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (done) StatusText = $"Added page {newNumber} ({info.PaperName}, {info.Dpi} DPI) — now {_pageFilePaths.Count} pages.";
     }
 
-    /// <summary>Deletes the page on screen, for good (the caller asks first). The pages after it move down one, with everything that belongs to them.</summary>
+    /// <summary>
+    /// Deletes the page on screen, for good (the caller asks first), from ANY job. The pages after it move down one, with everything that belongs to them. Files are renamed by
+    /// NAME (PageRenumbering.PlanDeleteRenamesByName), keeping each file's own digit count and extension — a captured job's pages are page_001.png — in two steps (temporary
+    /// names first) so a rename can never land on a file that hasn't moved yet.
+    /// </summary>
     public async Task DeleteCurrentPageAsync()
     {
-        if (_blankJobInfo is null || string.IsNullOrEmpty(_jobId) || IsBusy) return;
+        if (string.IsNullOrEmpty(_jobId) || IsBusy) return;
 
         int count = _pageFilePaths.Count;
         if (count <= 1)
@@ -887,11 +895,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         bool done = false;
         try
         {
+            var names = _pageFilePaths.Select(p => Path.GetFileName(p)).ToList();
             await Task.Run(() =>
             {
                 File.Delete(deletedFile);
-                foreach (var (from, to) in PageRenumbering.PlanDeleteRenames(count, deletedNumber))
-                    File.Move(Path.Combine(jobFolder, PageRenumbering.FileName(from)), Path.Combine(jobFolder, PageRenumbering.FileName(to)));
+                var plan = PageRenumbering.PlanDeleteRenamesByName(names, index);
+                string stamp = Guid.NewGuid().ToString("N")[..8];
+                foreach (var (from, _) in plan)
+                    File.Move(Path.Combine(jobFolder, from), Path.Combine(jobFolder, $"renumber-{stamp}-{from}"));
+                foreach (var (from, to) in plan)
+                    File.Move(Path.Combine(jobFolder, $"renumber-{stamp}-{from}"), Path.Combine(jobFolder, to));
             });
             await ReKeyPagesAsync(page => PageRenumbering.AfterDelete(page, deletedNumber));
             done = true;
@@ -952,6 +965,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(PageCountDisplay));
         OnPropertyChanged(nameof(CurrentPageNumber));
         OnPropertyChanged(nameof(CanDeletePage));
+        OnPropertyChanged(nameof(ShowPageMenu));
         RaiseAllCanExecuteChanged();
 
         // The Print dialog's preview was of the old page list: start it over, and discard any render still in flight (as LoadJob does).
