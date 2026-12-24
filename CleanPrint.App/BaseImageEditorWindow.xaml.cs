@@ -469,7 +469,7 @@ public partial class BaseImageEditorWindow : Window
 
         double x = ScreenX(_crop.X), y = ScreenY(_crop.Y), w = _crop.Width * _scale, h = _crop.Height * _scale;
 
-        if (ImageGeometry.HitHandle(new GeoPoint(p.X - x, p.Y - y), w, h, 10) is { } handle)
+        if (CropHandleAt(p, x, y, w, h) is { } handle)
         {
             _drag = DragKind.Resize;
             _dragHandle = handle;
@@ -504,7 +504,7 @@ public partial class BaseImageEditorWindow : Window
         {
             double x = ScreenX(_crop.X), y = ScreenY(_crop.Y), w = _crop.Width * _scale, h = _crop.Height * _scale;
             Stage.Cursor = PanToggle.IsChecked == true || Keyboard.IsKeyDown(Key.Space) ? Cursors.Hand
-                : ImageGeometry.HitHandle(new GeoPoint(p.X - x, p.Y - y), w, h, 10) is { } hover ? CursorForHandle(hover)
+                : CropHandleAt(p, x, y, w, h) is { } hover ? CursorForHandle(hover)
                 : p.X >= x && p.X <= x + w && p.Y >= y && p.Y <= y + h ? Cursors.SizeAll
                 : Cursors.Cross;
             return;
@@ -556,6 +556,22 @@ public partial class BaseImageEditorWindow : Window
         Stage.ReleaseMouseCapture();
         RelayoutStage(resetCrop: false);      // the stage may need to shrink back (or grow) to fit what the crop now covers
         RecordHistory(coalesce: false);
+    }
+
+    /// <summary>What a press at p (stage units) on the crop (x, y, w, h) grabs: one of the eight handle squares, or else an EDGE anywhere along its length (it moves that side, like its middle
+    /// handle) — on a tall or wide crop the middle handles are far from where you are looking. Null = not on the crop's outline.</summary>
+    private static ImageHandle? CropHandleAt(Point p, double x, double y, double w, double h)
+    {
+        if (ImageGeometry.HitHandle(new GeoPoint(p.X - x, p.Y - y), w, h, 10) is { } handle) return handle;
+        const double edge = 6;
+        bool alongX = p.X >= x - edge && p.X <= x + w + edge, alongY = p.Y >= y - edge && p.Y <= y + h + edge;
+        // The nearer side wins where two are close (a small crop).
+        var candidates = new List<(double Distance, ImageHandle Handle)>();
+        if (alongY && Math.Abs(p.X - x) <= edge) candidates.Add((Math.Abs(p.X - x), ImageHandle.Left));
+        if (alongY && Math.Abs(p.X - (x + w)) <= edge) candidates.Add((Math.Abs(p.X - (x + w)), ImageHandle.Right));
+        if (alongX && Math.Abs(p.Y - y) <= edge) candidates.Add((Math.Abs(p.Y - y), ImageHandle.Top));
+        if (alongX && Math.Abs(p.Y - (y + h)) <= edge) candidates.Add((Math.Abs(p.Y - (y + h)), ImageHandle.Bottom));
+        return candidates.Count == 0 ? null : candidates.MinBy(c => c.Distance).Handle;
     }
 
     private Point ClampToStage(Point p) => new(Math.Clamp(p.X, 0, Stage.Width), Math.Clamp(p.Y, 0, Stage.Height));

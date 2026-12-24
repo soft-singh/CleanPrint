@@ -343,3 +343,7 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
   `MainViewModel.AnnotateThumbnailAsync(index, thumb)` draws over them with `DrawAnnotationsOntoPage` (the drawing half of `DrawIncludedPolygonsOntoPage`, at the thumbnail's own pixels-per-unit).
   The current page uses the on-screen `Polygons`. After-view annotations are shifted by the auto-crop origin (`AutoCropOriginAsync`; only for pages with drawings). `PngPageLoader` now opens files
   with FileShare.ReadWrite|Delete (a background read must not block Apply's renames) and has `ReadSize`.
+
+## ver_0.24.3
+- Edit Base Image, Crop tool: an edge of the crop can be grabbed ANYWHERE along its length (within 6 units), not only at its middle handle (`CropHandleAt`: handle squares first, then the
+  nearest edge -> that side's handle, so `ImageGeometry.Resize` moves just that side). The cursor follows. "Reset crop" (whole page) was already there.

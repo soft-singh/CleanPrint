@@ -112,7 +112,7 @@
             <WrapPanel>
                 <TextBlock Text="Tool:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,1,8,1"/>
                 <ToggleButton x:Name="CropToolButton" Content="Crop" Tag="Crop" IsChecked="True" Click="ToolButton_Click" Padding="12,3" Margin="0,1,4,1" Focusable="False"
-                              ToolTip="Drag the crop's handles, or the crop itself, to choose what is kept. Drag outside it to draw a new one."/>
+                              ToolTip="Drag the crop's handles or any point of its edges, or the crop itself, to choose what is kept. Drag outside it to draw a new one. Reset crop keeps the whole page again."/>
                 <ToggleButton x:Name="EraseToolButton" Content="Erase" Tag="Erase" Click="ToolButton_Click" Padding="12,3" Margin="0,1,4,1" Focusable="False"
                               ToolTip="Paint areas white: drag a rectangle to fill it, or use the brush as an eraser."/>
                 <ToggleButton x:Name="StraightenToolButton" Content="Straighten" Tag="Straighten" Click="ToolButton_Click" Padding="12,3" Margin="0,1,4,1" Focusable="False"
