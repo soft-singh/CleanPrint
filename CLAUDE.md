@@ -358,3 +358,9 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 ## ver_0.25.1
 - `Tests/` moved to `Sources/Tests/` (CoreChecks.csproj now includes `../../CleanPrint.Core/...`; .gitignore updated). Run from the repo root: `python3 Sources/Tests/verify_static.py`;
   `cd Sources/Tests/CoreChecks && dotnet run -c Release`. DeleteObsoleteFiles lists the old `Tests` folder (leftover bin/obj).
+
+## ver_0.25.2
+- Printing on a real printer shifted the page down/right by the printer's hard margin (bigger gap at the top, bottom/right edge cut off; PDF printers have no hard margin so it never showed).
+  Cause: PageBounds/MarginBounds are PAPER coordinates but the PrintPage Graphics' origin is the PRINTABLE area's corner (OriginAtMargins=false). `PrintingService` now
+  `TranslateTransform(-HardMarginX, -HardMarginY)` and limits the fit to the printable area from `Graphics.VisibleClipBounds` (orientation-correct; right/bottom hard margins may differ
+  from left/top). Page numbers are placed inside the printable area.

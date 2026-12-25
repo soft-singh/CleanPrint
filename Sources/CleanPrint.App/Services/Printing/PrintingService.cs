@@ -129,26 +129,32 @@ public sealed class PrintingService : IPrintingService
                 var pageSettings = SettingsFor(pageIndex);
                 using var bitmap = TileToBitmap(tile);
 
-                // e.MarginBounds only reflects the USER-SPECIFIED software margin
-                // (options.MarginXInches) — it does NOT account for the printer's own
-                // hardware-imposed minimum printable area (PageSettings.HardMarginX/Y). If the
-                // software margin is smaller than what the printer can physically reach, MarginBounds
-                // overstates the true printable area, and content drawn near its edge gets silently
-                // clipped by the printer/driver itself — not by anything in our own layout math. This
-                // is what "fit to page + a small margin still trims the image" almost always is:
-                // clamp each edge to whichever is more restrictive, the software margin (already
-                // baked into MarginBounds) or the printer's own hardware minimum, so our own "fit"
-                // calculation shrinks the image to what the printer can actually deliver instead of
-                // assuming more room than physically exists.
+                // Two coordinate systems meet here. e.PageBounds / e.MarginBounds are measured from the PAPER's top-left corner, but the Graphics we draw with
+                // (OriginAtMargins = false, the default) has its origin at the top-left of the PRINTABLE area — HardMarginX/Y in from the paper's corner. Drawing a
+                // paper-measured position straight into that Graphics put everything HardMarginX/Y too far right and down: with zero margins and Fit to page the top
+                // gap came out twice the printer's hard margin and the bottom (or right) edge ran off the printable area and was cut. (A PDF printer has no hard
+                // margin, so it never showed there.) Fixed by shifting the Graphics back by the hard margin, so paper coordinates are drawn where they say.
                 var pageBounds = e.PageBounds; // full page, already orientation-adjusted
-                int hardMarginX = (int)Math.Round(e.PageSettings!.HardMarginX);
-                int hardMarginY = (int)Math.Round(e.PageSettings.HardMarginY);
+                float hardMarginX = e.PageSettings!.HardMarginX;
+                float hardMarginY = e.PageSettings.HardMarginY;
 
+                // The printable area, read from the Graphics itself (VisibleClipBounds = the printable area, origin at its top-left, already turned for landscape —
+                // unlike PageSettings.PrintableArea), then moved into paper coordinates. The right/bottom hard margins need not equal the left/top ones.
+                var clip = e.Graphics!.VisibleClipBounds;
+                var printable = clip.Width > 0 && clip.Height > 0
+                    ? Rectangle.FromLTRB((int)Math.Ceiling(hardMarginX), (int)Math.Ceiling(hardMarginY),
+                        (int)Math.Floor(hardMarginX + clip.Width), (int)Math.Floor(hardMarginY + clip.Height))
+                    : Rectangle.FromLTRB((int)Math.Ceiling(hardMarginX), (int)Math.Ceiling(hardMarginY),
+                        pageBounds.Right - (int)Math.Ceiling(hardMarginX), pageBounds.Bottom - (int)Math.Ceiling(hardMarginY));
+                e.Graphics.TranslateTransform(-hardMarginX, -hardMarginY);
+
+                // The software margins (MarginBounds) can ask for less than the printer can reach: take whichever is tighter on each side, so "fit" shrinks the
+                // image to what the printer can really print instead of letting the driver clip it.
                 var marginBounds = e.MarginBounds;
-                int left = Math.Max(marginBounds.Left, pageBounds.Left + hardMarginX);
-                int top = Math.Max(marginBounds.Top, pageBounds.Top + hardMarginY);
-                int right = Math.Min(marginBounds.Right, pageBounds.Right - hardMarginX);
-                int bottom = Math.Min(marginBounds.Bottom, pageBounds.Bottom - hardMarginY);
+                int left = Math.Max(marginBounds.Left, printable.Left);
+                int top = Math.Max(marginBounds.Top, printable.Top);
+                int right = Math.Min(marginBounds.Right, printable.Right);
+                int bottom = Math.Min(marginBounds.Bottom, printable.Bottom);
                 var bounds = Rectangle.FromLTRB(left, top, Math.Max(left, right), Math.Max(top, bottom));
 
                 var rect = PrintLayoutMath.ComputeDrawRect(
@@ -165,10 +171,12 @@ public sealed class PrintingService : IPrintingService
                 int drawWidth = Math.Max(1, (int)Math.Round(rect.WidthInches * 100));
                 int drawHeight = Math.Max(1, (int)Math.Round(rect.HeightInches * 100));
 
-                e.Graphics!.DrawImage(bitmap, x, y, drawWidth, drawHeight);
+                e.Graphics.DrawImage(bitmap, x, y, drawWidth, drawHeight);
 
                 if (options.ShowPageNumbers)
-                    DrawPageNumber(e, pageIndex + 1, tiles.Count, options.PageNumberPosition);
+                    DrawPageNumber(e, printable, pageIndex + 1, tiles.Count, options.PageNumberPosition);
+
+                e.Graphics.ResetTransform();
 
                 pageIndex++;
                 e.HasMorePages = pageIndex < tiles.Count;
@@ -181,7 +189,8 @@ public sealed class PrintingService : IPrintingService
         }, ct);
     }
 
-    private static void DrawPageNumber(PrintPageEventArgs e, int pageNumber, int totalPages, PageNumberPosition position)
+    /// <summary>Draws "Page N of M" inside the printable area (paper coordinates; the Graphics is already shifted so they land where they say).</summary>
+    private static void DrawPageNumber(PrintPageEventArgs e, Rectangle printable, int pageNumber, int totalPages, PageNumberPosition position)
     {
         string text = $"Page {pageNumber} of {totalPages}";
         using var font = new Font("Arial", 9);
@@ -189,14 +198,14 @@ public sealed class PrintingService : IPrintingService
 
         bool isHeader = position is PageNumberPosition.HeaderLeft or PageNumberPosition.HeaderCenter or PageNumberPosition.HeaderRight;
         float y = isHeader
-            ? e.PageBounds.Top + 10
-            : e.PageBounds.Bottom - textSize.Height - 10;
+            ? printable.Top + 10
+            : printable.Bottom - textSize.Height - 10;
 
         float x = position switch
         {
-            PageNumberPosition.HeaderLeft or PageNumberPosition.FooterLeft => e.PageBounds.Left + 20,
-            PageNumberPosition.HeaderRight or PageNumberPosition.FooterRight => e.PageBounds.Right - textSize.Width - 20,
-            _ => e.PageBounds.Left + (e.PageBounds.Width - textSize.Width) / 2,
+            PageNumberPosition.HeaderLeft or PageNumberPosition.FooterLeft => printable.Left + 20,
+            PageNumberPosition.HeaderRight or PageNumberPosition.FooterRight => printable.Right - textSize.Width - 20,
+            _ => printable.Left + (printable.Width - textSize.Width) / 2,
         };
 
         e.Graphics.DrawString(text, font, Brushes.Black, x, y);
