@@ -364,3 +364,6 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
   Cause: PageBounds/MarginBounds are PAPER coordinates but the PrintPage Graphics' origin is the PRINTABLE area's corner (OriginAtMargins=false). `PrintingService` now
   `TranslateTransform(-HardMarginX, -HardMarginY)` and limits the fit to the printable area from `Graphics.VisibleClipBounds` (orientation-correct; right/bottom hard margins may differ
   from left/top). Page numbers are placed inside the printable area.
+
+## ver_0.25.3
+- `PullAndPublish.ps1` runs the freshly pulled `DeleteObsoleteFiles.ps1` after the pull and before the build (a failure is reported; the build still runs). DeleteObsoleteFiles.cmd still exists for manual use.

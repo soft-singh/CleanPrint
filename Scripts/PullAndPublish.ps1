@@ -1,4 +1,4 @@
-# Pulls the latest commit of the current branch (normally main) from GitHub, then builds it with Publish.ps1
+# Pulls the latest commit of the current branch (normally main) from GitHub, deletes obsolete files (DeleteObsoleteFiles.ps1), then builds it with Publish.ps1
 # (into ..\Publish). Needs Git for Windows on the PATH. Stops before building if the pull fails - e.g. local
 # changes that clash with the incoming ones, or no network - so you never build a half-updated tree.
 $ErrorActionPreference = "Stop"
@@ -79,6 +79,13 @@ function Push-VersionTag {
         Write-Host "Tagging skipped: $($_.Exception.Message)" -ForegroundColor Yellow
     }
 }
+
+# Delete files and folders that earlier versions removed (the pulled DeleteObsoleteFiles.ps1, so its list is the latest), before building.
+# Git already removes tracked files it deletes; this clears what it leaves behind (e.g. old bin/obj after a folder move). A failure is reported and the build goes on.
+Write-Host "Deleting obsolete files..."
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "DeleteObsoleteFiles.ps1")
+if ($LASTEXITCODE -ne 0) { Write-Host "Deleting obsolete files failed (see above) - building anyway." -ForegroundColor Yellow }
+Write-Host ""
 
 # Build with the Publish.ps1 that was just pulled, in its own process, without its own key prompt (this script waits once, at the end).
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "Publish.ps1") -NoWait
