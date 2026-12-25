@@ -2,7 +2,7 @@
 Builds the SAVE-preset icon: the Material Design Icons `floppy` glyph with a plus badge at its lower-right corner.
 
     pip install svgpathtools shapely
-    python Scripts/make_save_icon.py        # prints the path data that goes in CleanPrint.App/Themes/Icons.xaml as IconSave
+    python Scripts/make_save_icon.py        # prints the path data that goes in Sources/CleanPrint.App/Themes/Icons.xaml as IconSave
 
 The icon pack has no floppy-with-plus, so it is built from the pack's own `floppy` shape by geometry: a round gap is cut out of the disk's
 lower-right corner, a plus is placed in the gap, and the sharp slivers the cut would leave where the circle meets the walls are rounded

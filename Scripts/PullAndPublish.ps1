@@ -51,14 +51,14 @@ catch {
     exit 1
 }
 
-# Tag the pulled commit ver_<Version> (the <Version> in CleanPrint.App.csproj) and push the tag, unless that tag already exists
+# Tag the pulled commit ver_<Version> (the <Version> in Sources\CleanPrint.App\CleanPrint.App.csproj) and push the tag, unless that tag already exists
 # on GitHub. Done here, on your PC with your own Git login, because the Claude Code session that makes the commits cannot push
 # tags. Only after a successful build. A failure here is reported but never stops the build result from counting.
 function Push-VersionTag {
     # Continue, not Stop: Windows PowerShell turns a native command's redirected stderr into errors, which Stop would throw.
     $ErrorActionPreference = "Continue"
     try {
-        $csproj = Join-Path $root "CleanPrint.App\CleanPrint.App.csproj"
+        $csproj = Join-Path $root "Sources\CleanPrint.App\CleanPrint.App.csproj"
         $m = Select-String -Path $csproj -Pattern '<Version>([^<]+)</Version>' | Select-Object -First 1
         if (-not $m) { Write-Host "No <Version> in $csproj - not tagged." -ForegroundColor Yellow; return }
         $tag = "ver_" + $m.Matches[0].Groups[1].Value.Trim()

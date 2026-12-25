@@ -1,5 +1,5 @@
 """
-Builds the application icon and the in-app logo images from CleanPrint.App/Assets/CleanPrint-logo.svg.
+Builds the application icon and the in-app logo images from Sources/CleanPrint.App/Assets/CleanPrint-logo.svg.
 
     pip install cairosvg pillow
     python Scripts/make_icon.py
@@ -15,7 +15,7 @@ import io, os, struct, sys
 import cairosvg
 from PIL import Image
 
-HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'CleanPrint.App', 'Assets')
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Sources', 'CleanPrint.App', 'Assets')
 SVG = os.path.join(HERE, 'CleanPrint-logo.svg')
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 

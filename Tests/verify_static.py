@@ -10,14 +10,14 @@ import glob, re, sys, xml.etree.ElementTree as ET
 NS = '{http://schemas.microsoft.com/winfx/2006/xaml/presentation}'
 XK = '{http://schemas.microsoft.com/winfx/2006/xaml}Key'
 XN = '{http://schemas.microsoft.com/winfx/2006/xaml}Name'
-APP = 'CleanPrint.App'
+APP = 'Sources/CleanPrint.App'
 problems = []
 def bad(msg): problems.append(msg)
 def rd(p): return open(p, encoding='utf-8').read()
 def files(pattern): return [f for f in glob.glob(pattern, recursive=True) if '/obj/' not in f and '/bin/' not in f]
 
 xamls = files(f'{APP}/**/*.xaml')
-codes = files(f'{APP}/**/*.cs') + files('CleanPrint.Core/**/*.cs') + files('CleanPrint.Watcher/**/*.cs')
+codes = files(f'{APP}/**/*.cs') + files('Sources/CleanPrint.Core/**/*.cs') + files('Sources/CleanPrint.Watcher/**/*.cs')
 
 # 1. every XAML file parses
 trees = {}
@@ -102,7 +102,7 @@ for f in files(f'{APP}/ViewModels/*.cs'):   # the view models are what other cod
     for m in re.finditer(r'public\s+[\w<>\[\]?,\. ]+?\s+(\w+)\s*\{[^{}]*?(?:private|protected)\s+(?:set|init)', rd(f)):
         restricted.setdefault(m.group(1), set()).add(f)
 for name, owners in restricted.items():
-    for f in files(f'{APP}/**/*.cs') + files('CleanPrint.Watcher/**/*.cs'):
+    for f in files(f'{APP}/**/*.cs') + files('Sources/CleanPrint.Watcher/**/*.cs'):
         if f in owners: continue
         for m in re.finditer(r'\.' + name + r'\s*(?:=|\+=|-=)[^=]', strip(rd(f))):
             bad(f'{f}: assigns .{name}, whose setter is private/protected in {sorted(owners)}')

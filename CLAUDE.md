@@ -9,6 +9,8 @@ and rejected, why) for nearly every fix below, in far more detail than fits
 here.
 
 ## Architecture
+- The three projects live in `Sources/` (since ver_0.25.0); `CleanPrint.sln`, `Scripts/`, `Tests/` stay at the root. Paths below written
+  `CleanPrint.App/...` etc. mean `Sources/CleanPrint.App/...`.
 - `CleanPrint.Core` — shared models, paths, IPC, logging.
 - `CleanPrint.Watcher` — headless background process, watches capture folder,
   converts XPS → PNG, notifies the App. Runs without admin.
@@ -347,3 +349,8 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 ## ver_0.24.3
 - Edit Base Image, Crop tool: an edge of the crop can be grabbed ANYWHERE along its length (within 6 units), not only at its middle handle (`CropHandleAt`: handle squares first, then the
   nearest edge -> that side's handle, so `ImageGeometry.Resize` moves just that side). The cursor follows. "Reset crop" (whole page) was already there.
+
+## ver_0.25.0
+- `CleanPrint.App`, `CleanPrint.Core`, `CleanPrint.Watcher` moved into `Sources/` (git mv; history kept). Updated: the .sln, Tests/CoreChecks.csproj, Tests/verify_static.py, Publish.ps1,
+  PullAndPublish.ps1 (version file for the tag), make_icon.py, DeleteObsoleteFiles.ps1 (root check; the OLD root project folders are listed so their leftover bin/obj are removed — it now deletes folders recursively).
+  Project-to-project references are unchanged (still `..\CleanPrint.Core`, siblings inside Sources).

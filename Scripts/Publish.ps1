@@ -44,7 +44,7 @@ try {
     # Publish WPF application
     Write-Host "Publishing CleanPrint.App..."
 
-    dotnet publish "$root\CleanPrint.App\CleanPrint.App.csproj" `
+    dotnet publish "$root\Sources\CleanPrint.App\CleanPrint.App.csproj" `
         -c Release `
         -r win-x64 `
         --self-contained false `
@@ -57,7 +57,7 @@ try {
     # Publish watcher
     Write-Host "Publishing CleanPrint.Watcher..."
 
-    dotnet publish "$root\CleanPrint.Watcher\CleanPrint.Watcher.csproj" `
+    dotnet publish "$root\Sources\CleanPrint.Watcher\CleanPrint.Watcher.csproj" `
         -c Release `
         -r win-x64 `
         --self-contained false `

@@ -11,9 +11,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../CleanPrint.Core/Models/*.cs" />
-    <Compile Include="../../CleanPrint.Core/Theming/*.cs" />
-    <Compile Include="../../CleanPrint.Core/Paths/CleanPrintPaths.cs" />
-    <Compile Include="../../CleanPrint.Core/Export/*.cs" Condition="Exists('../../CleanPrint.Core/Export')" />
+    <Compile Include="../../Sources/CleanPrint.Core/Models/*.cs" />
+    <Compile Include="../../Sources/CleanPrint.Core/Theming/*.cs" />
+    <Compile Include="../../Sources/CleanPrint.Core/Paths/CleanPrintPaths.cs" />
+    <Compile Include="../../Sources/CleanPrint.Core/Export/*.cs" Condition="Exists('../../Sources/CleanPrint.Core/Export')" />
   </ItemGroup>
 </Project>
