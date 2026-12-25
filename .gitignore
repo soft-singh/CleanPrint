@@ -5,5 +5,5 @@ Publish/
 .vs/
 
 # Core checks build output
-Tests/CoreChecks/bin/
-Tests/CoreChecks/obj/
+Sources/Tests/CoreChecks/bin/
+Sources/Tests/CoreChecks/obj/

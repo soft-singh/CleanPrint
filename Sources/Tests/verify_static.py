@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Static checks for the WPF code, which cannot be compiled where this was written (it needs Windows). Run from the repository root:  python3 Tests/verify_static.py
+Static checks for the WPF code, which cannot be compiled where this was written (it needs Windows). Run from the repository root:  python3 Sources/Tests/verify_static.py
 Catches the mistakes that were actually made along the way: a XAML file that doesn't parse; an event handler named in XAML with no method behind it; a {Binding} with no such property; a
 {StaticResource}/{DynamicResource} key defined nowhere; a trigger whose TargetName names an element missing from its template; the same implicit style defined twice (the nearer one silently wins);
 a WPF type used in a file that doesn't import its namespace; unbalanced brackets. Prints OK or the problems; exit code 1 if there are any.

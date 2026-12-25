@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    The Core's pure logic (no WPF, no files except a temp folder), checked as real C#. Run from the repository root: dotnet run (project Tests/CoreChecks)
+    The Core's pure logic (no WPF, no files except a temp folder), checked as real C#. Run from the repository root: dotnet run (project Sources/Tests/CoreChecks)
     It compiles the Core sources it needs straight in (rather than referencing CleanPrint.Core, which targets net9.0-windows), so it also runs on a machine without the Windows
     desktop workload. Prints one PASS/FAIL line per check and ends with ALL PASSED.
   -->
@@ -11,9 +11,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Sources/CleanPrint.Core/Models/*.cs" />
-    <Compile Include="../../Sources/CleanPrint.Core/Theming/*.cs" />
-    <Compile Include="../../Sources/CleanPrint.Core/Paths/CleanPrintPaths.cs" />
-    <Compile Include="../../Sources/CleanPrint.Core/Export/*.cs" Condition="Exists('../../Sources/CleanPrint.Core/Export')" />
+    <Compile Include="../../CleanPrint.Core/Models/*.cs" />
+    <Compile Include="../../CleanPrint.Core/Theming/*.cs" />
+    <Compile Include="../../CleanPrint.Core/Paths/CleanPrintPaths.cs" />
+    <Compile Include="../../CleanPrint.Core/Export/*.cs" Condition="Exists('../../CleanPrint.Core/Export')" />
   </ItemGroup>
 </Project>

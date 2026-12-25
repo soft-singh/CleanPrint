@@ -9,7 +9,7 @@ and rejected, why) for nearly every fix below, in far more detail than fits
 here.
 
 ## Architecture
-- The three projects live in `Sources/` (since ver_0.25.0); `CleanPrint.sln`, `Scripts/`, `Tests/` stay at the root. Paths below written
+- The three projects live in `Sources/` (since ver_0.25.0); `CleanPrint.sln` and `Scripts/` stay at the root; `Tests/` moved to `Sources/Tests` in ver_0.25.1. Paths below written
   `CleanPrint.App/...` etc. mean `Sources/CleanPrint.App/...`.
 - `CleanPrint.Core` — shared models, paths, IPC, logging.
 - `CleanPrint.Watcher` — headless background process, watches capture folder,
@@ -224,7 +224,7 @@ before the person actually runs the app.
 - The highlight (`Selection`: selected list row, drop-down/menu item under the pointer, a toggle that is on) was a faint tint in every light theme. Light themes now DERIVE it: 40% from the accent towards white
   (`ThemeCatalog.Light`), Classic a solid mid grey (#ABABAB). Tests require it to be clearly darker than white AND the theme's text to stay readable on it (4.5:1) for every theme.
 - Dark is a lighter medium-dark grey (window #3E3E3E, panels #454545, toolbars #333333, preview background #525252, inputs inset #303030, text #E0E0E0); Darker is the near-black one. Dark's selection (#2B63A6) is
-  the one blue that is visible on the lighter panel (>= 1.5:1) while the text on it still reads (>= 4.5:1): the band is narrow, so re-run Tests/CoreChecks after touching those colours.
+  the one blue that is visible on the lighter panel (>= 1.5:1) while the text on it still reads (>= 4.5:1): the band is narrow, so re-run Sources/Tests/CoreChecks after touching those colours.
 - Settings > General order: Theme, Icon colour (slider), Toolbar scale, Dialog & panel scale.
 
 ## Text frame (ver_0.21.0)
@@ -238,8 +238,8 @@ before the person actually runs the app.
   re-asserts the answer with SetCurrentValue after any change (ContextIdle), under `MainViewModel.SuppressStyleWrites` so the correction isn't taken for a choice. If it recurs, this is the place to log.
 
 ## Testing, now in the repo (ver_0.22.0)
-- `Tests/CoreChecks` (run `dotnet run` inside it): the Core's pure logic as real C# — themes (every palette's contrast), icon colour, perspective/skew incl. corners OUTSIDE the image, straighten, text frame model,
-  silent-export naming/formats/settings, private-job paths. It compiles the Core sources straight in (net8.0), so it needs no Windows workload. `Tests/verify_static.py` (python3, from the repo root) is the static
+- `Sources/Tests/CoreChecks` (run `dotnet run` inside it): the Core's pure logic as real C# — themes (every palette's contrast), icon colour, perspective/skew incl. corners OUTSIDE the image, straighten, text frame model,
+  silent-export naming/formats/settings, private-job paths. It compiles the Core sources straight in (net8.0), so it needs no Windows workload. `Sources/Tests/verify_static.py` (python3, from the repo root) is the static
   checker for the WPF side, which can't be compiled off Windows: XAML parses, handlers exist, bindings exist, resource keys defined (XAML or ThemeManager), template TargetNames, duplicate implicit styles, missing
   `using`s for WPF types, bracket balance. Run both before packaging. (Earlier sessions' larger test file lived in /tmp and was lost in a sandbox reset — that is why these are in the repo now.)
 
@@ -281,7 +281,7 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - The user builds and tests on Windows (WPF cannot be compiled on Linux). Never claim a change compiled. State assumptions and what to check first.
 - One request = one commit on `main`. Message format: `X.Y.Z: short summary`.
 - Bump `<Version>` in CleanPrint.App/CleanPrint.App.csproj on every change and add a short `## ver_X.Y.Z` note at the end of this file. Don't tag from the session: PullAndPublish tags it.
-- Before every commit run `python3 Tests/verify_static.py`. Run `cd Tests/CoreChecks && dotnet run -c Release` when Core changed (delete bin/obj after).
+- Before every commit run `python3 Sources/Tests/verify_static.py`. Run `cd Sources/Tests/CoreChecks && dotnet run -c Release` when Core changed (delete bin/obj after).
 - No zip packaging any more. The user runs Scripts/PullAndPublish.cmd (git pull --ff-only, Publish.ps1 -NoWait, tag) and tests.
 - Scripts in `Scripts/`: every script ships as .ps1 plus a .cmd wrapper (CRLF line endings). The .cmd files are double-clicked: Add/Remove self-elevate; Publish/Add/Remove .ps1 already wait for a key, so their .cmd must not `pause`; only DeleteObsoleteFiles.cmd pauses.
 - When a version deletes a file, add its path to `$Obsolete` in Scripts/DeleteObsoleteFiles.ps1.
@@ -354,3 +354,7 @@ Slim scrollbars, mirror, new blank job with page management, pictures on a page,
 - `CleanPrint.App`, `CleanPrint.Core`, `CleanPrint.Watcher` moved into `Sources/` (git mv; history kept). Updated: the .sln, Tests/CoreChecks.csproj, Tests/verify_static.py, Publish.ps1,
   PullAndPublish.ps1 (version file for the tag), make_icon.py, DeleteObsoleteFiles.ps1 (root check; the OLD root project folders are listed so their leftover bin/obj are removed — it now deletes folders recursively).
   Project-to-project references are unchanged (still `..\CleanPrint.Core`, siblings inside Sources).
+
+## ver_0.25.1
+- `Tests/` moved to `Sources/Tests/` (CoreChecks.csproj now includes `../../CleanPrint.Core/...`; .gitignore updated). Run from the repo root: `python3 Sources/Tests/verify_static.py`;
+  `cd Sources/Tests/CoreChecks && dotnet run -c Release`. DeleteObsoleteFiles lists the old `Tests` folder (leftover bin/obj).

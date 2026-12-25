@@ -27,6 +27,7 @@ $Obsolete = @(
     'CleanPrint.App'                                 # folder (whole folder, recursively)
     'CleanPrint.Core'                                # folder
     'CleanPrint.Watcher'                             # folder
+    'Tests'                                          # folder - moved to Sources\Tests in 0.25.1
 )
 
 $removed = 0
